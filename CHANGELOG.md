@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0
+
+- Bulk parquet downloads, Retail and Pro: `bulk_datasets()`, `bulk_link()` and `download()` on both clients. `download("prices_adjusted", year=2025)` saves the whole file up to the latest session; the link itself needs no key and lasts 15 minutes.
+- `BulkDataset` and `BulkLink` models.
+
 ## 0.7.0
 
 - `FORow` gains `iv`, `delta`, `gamma`, `theta`, `vega` (options that traded that day), returned by `fo_chain()` and `fo_contract()`.

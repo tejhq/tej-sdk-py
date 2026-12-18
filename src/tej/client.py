@@ -9,7 +9,9 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterable, Mapping
+from pathlib import Path
 from types import TracebackType
 from typing import Any, cast
 
@@ -18,6 +20,8 @@ from .models import (
     OHLCV,
     Action,
     AdjustedRow,
+    BulkDataset,
+    BulkLink,
     DeliveryRow,
     Envelope,
     FOExpiry,
@@ -494,6 +498,43 @@ class Client:
         return _http.envelope_data(body)  # type: ignore[return-value]
 
     # ---- envelope variants (with meta) ---------------------------------
+
+    # ---- bulk parquet downloads (Retail and Pro) ----------------------
+
+    def bulk_datasets(self) -> list[BulkDataset]:
+        """Datasets you can download whole, with exchanges and first years. Retail or Pro."""
+        return _http.envelope_data(self._get("/v1/bulk"))  # type: ignore[return-value]
+
+    def bulk_link(
+        self, name: str, exchange: str | None = None, year: int | None = None
+    ) -> BulkLink:
+        """A 15-minute link to one whole parquet file, up to the latest session. Retail or Pro.
+
+        Sets split by year need ``year``. ``exchange`` defaults to nse. The link
+        needs no key, so ``pandas.read_parquet(link["url"])`` works. One call.
+        """
+        body = self._get(f"/v1/bulk/{_http.bulk_name(name)}", _http.bulk_query(exchange, year))
+        return _http.bulk_link(body)  # type: ignore[return-value]
+
+    def download(
+        self,
+        name: str,
+        dest: str | os.PathLike[str] | None = None,
+        exchange: str | None = None,
+        year: int | None = None,
+    ) -> Path:
+        """Download one whole parquet file and return its path. Retail or Pro.
+
+        ``dest`` is a file path or a directory (existing, or ending in ``/``).
+        The default name is ``<dataset>_<file>``, e.g. ``prices_adjusted_nse_2025.parquet``,
+        in the current directory. Writes to ``<dest>.part`` and renames when done.
+        """
+        link = self.bulk_link(name, exchange, year)
+        path = _http.bulk_dest(dest, _http.bulk_filename(link, name))
+        _http.download_file(
+            link["url"], path, timeout=max(self.timeout, 300.0), max_retries=self.max_retries
+        )
+        return Path(path)
 
     def ohlcv_envelope(
         self,

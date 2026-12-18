@@ -226,6 +226,25 @@ class ResolveHit(TypedDict, total=False):
     former_symbols: list[str]
 
 
+class BulkDataset(TypedDict, total=False):
+    name: str
+    description: str
+    exchanges: list[str]
+    first_year: dict[str, int]
+
+
+class BulkLink(TypedDict, total=False):
+    url: str
+    expires_at: str
+    bytes: int
+    updated_at: str
+    format: str
+    dataset: str
+    exchange: str
+    year: int
+    file: str
+
+
 class Envelope(TypedDict, total=False):
     data: list[dict[str, Any]]
     meta: dict[str, Any]

@@ -171,6 +171,96 @@ def request_json(
     raise NetworkError(f"request to {url} failed after {max_retries} retries: {last_exc}")
 
 
+def download_file(
+    url: str,
+    dest: str,
+    *,
+    timeout: float = DEFAULT_TIMEOUT,
+    max_retries: int = DEFAULT_MAX_RETRIES,
+    chunk_size: int = 1 << 20,
+    sleep: Callable[[float], None] = time.sleep,
+) -> int:
+    """Stream ``url`` to ``dest`` via ``dest + ".part"``, without the API key. Returns bytes."""
+    import os
+
+    part = dest + ".part"
+    last_exc: BaseException | None = None
+    for attempt in range(max_retries + 1):
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp, open(part, "wb") as f:
+                n = 0
+                while True:
+                    chunk = resp.read(chunk_size)
+                    if not chunk:
+                        break
+                    f.write(chunk)
+                    n += len(chunk)
+            os.replace(part, dest)
+            return n
+        except urllib.error.HTTPError as exc:
+            raw = exc.read() if hasattr(exc, "read") else b""
+            if exc.code in RETRYABLE_STATUSES and attempt < max_retries:
+                sleep(_backoff_sleep(attempt, DEFAULT_BACKOFF_BASE, DEFAULT_BACKOFF_CAP))
+                continue
+            _raise_for_status(exc.code, _parse_body(raw, exc.code, None), None)
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+            last_exc = exc
+            if attempt < max_retries:
+                sleep(_backoff_sleep(attempt, DEFAULT_BACKOFF_BASE, DEFAULT_BACKOFF_CAP))
+                continue
+        finally:
+            if os.path.exists(part):
+                os.remove(part)
+    raise NetworkError(f"download failed after {max_retries} retries: {last_exc}")
+
+
+def bulk_query(exchange: str | None, year: int | None) -> dict[str, str] | None:
+    q: dict[str, str] = {}
+    if exchange is not None:
+        q["exchange"] = exchange.strip().lower()
+    if year is not None:
+        if isinstance(year, bool) or not isinstance(year, int):
+            raise ValueError(f"year must be int, got {year!r}")
+        q["year"] = str(year)
+    return q or None
+
+
+def bulk_name(name: str) -> str:
+    if not isinstance(name, str) or not re.match(r"^[a-z_]{2,40}$", name.strip().lower()):
+        raise ValueError(f"dataset name must be like 'prices_adjusted', got {name!r}")
+    return name.strip().lower()
+
+
+def bulk_link(body: Any) -> dict[str, Any]:
+    if not isinstance(body, dict) or not isinstance(body.get("data"), dict):
+        raise ServerError("unexpected bulk response shape")
+    out = dict(body.get("meta") or {})
+    out.pop("note", None)
+    out.pop("terms", None)
+    out.update(body["data"])
+    return out
+
+
+def bulk_filename(link: Mapping[str, Any], name: str) -> str:
+    """Default local name, prefixed with the dataset so sets never collide."""
+    ds = str(link.get("dataset") or bulk_name(name))
+    file = str(link.get("file") or f"{ds}.parquet")
+    return file if file.startswith(ds) else f"{ds}_{file}"
+
+
+def bulk_dest(dest: Any, file: str) -> str:
+    import os
+
+    if dest is None:
+        return file
+    d = str(os.fspath(dest))
+    if os.path.isdir(d) or d.endswith(("/", os.sep)):
+        os.makedirs(d, exist_ok=True)
+        return os.path.join(d, file)
+    return d
+
+
 def envelope_data(body: Any) -> list[dict[str, Any]]:
     """Extract the ``data`` array from a standard envelope response."""
     if not isinstance(body, dict):

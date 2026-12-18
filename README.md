@@ -191,6 +191,21 @@ c.unusual("2026-11-09", signal="fut_oi")
 c.unusual_history("DIVISLAB", "2015-01-01")   # one stock's unusual days
 ```
 
+## Bulk parquet downloads (Retail and Pro)
+
+Whole parquet files up to the latest session: prices, adjusted prices, delivery, metrics, corporate actions, symbol history, universe, F&O, Greeks, F&O stats, deals, insider trades, SAST, pledges, index membership and unusual activity. Each link request is one call.
+
+```python
+c = Client(api_key="tej_live_...")   # Retail or Pro
+c.bulk_datasets()                     # names, exchanges, first years
+c.download("prices_adjusted", year=2025)            # saves ./prices_adjusted_nse_2025.parquet
+c.download("prices_history", "data/")               # every year in one file, sorted by symbol
+c.download("fo", "data/fo_2026.parquet", year=2026)
+
+import pandas as pd
+df = pd.read_parquet(c.bulk_link("delivery", year=2026)["url"])   # link works 15 minutes, no key
+```
+
 ## API reference
 
 | Method | Endpoint | Tier | Returns |
@@ -216,6 +231,9 @@ c.unusual_history("DIVISLAB", "2015-01-01")   # one stock's unusual days
 | `c.unusual_envelope(date=None, signal=None, exchange="nse")` | same, with `meta["date"]` and `meta["count"]` | retail | `Envelope` |
 | `c.unusual_history(symbol, from_=None, to=None, signal=None, exchange="nse")` | `GET /v1/unusual/{exchange}/{symbol}` | retail | `list[UnusualRow]` |
 | `c.screener_envelope(...)` | same, with `meta["total"]` and `meta["date"]` | pro | `Envelope` |
+| `c.bulk_datasets()` | `GET /v1/bulk` | retail | `list[BulkDataset]` |
+| `c.bulk_link(name, exchange=None, year=None)` | `GET /v1/bulk/{name}` | retail | `BulkLink` |
+| `c.download(name, dest=None, exchange=None, year=None)` | same, then fetches the file | retail | `pathlib.Path` |
 | `c.health()`, `c.ready()` | `GET /health`, `GET /ready` | keyless | `dict` |
 
 Need the response envelope (with `meta`)? Use `c.ohlcv_envelope(...)`, which returns the raw `{"data": [...], "meta": {...}}` dict.
@@ -286,5 +304,5 @@ MIT. Use it, fork it, ship products on top of it.
 - API docs: [tejhq.dev/docs](https://tejhq.dev/docs)
 - OpenAPI spec: [api.tejhq.dev/openapi.yaml](https://api.tejhq.dev/openapi.yaml)
 - TypeScript SDK, same surface: [github.com/tejhq/tej-sdk-ts](https://github.com/tejhq/tej-sdk-ts) (npm publish pending)
-- Bulk parquet history, to the end of the month before last: [huggingface.co/datasets/tejhq/indian-markets](https://huggingface.co/datasets/tejhq/indian-markets)
+- Bulk parquet history, to the end of the month before last, free: [huggingface.co/datasets/tejhq/indian-markets](https://huggingface.co/datasets/tejhq/indian-markets)
 - Issues: [github.com/tejhq/tej-sdk-py/issues](https://github.com/tejhq/tej-sdk-py/issues)
