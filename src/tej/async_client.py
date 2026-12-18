@@ -22,7 +22,9 @@ size with ``loop.set_default_executor(ThreadPoolExecutor(max_workers=N))``.
 from __future__ import annotations
 
 import asyncio
+import os
 from collections.abc import Iterable, Mapping
+from pathlib import Path
 from types import TracebackType
 from typing import Any, cast
 
@@ -40,6 +42,8 @@ from .models import (
     OHLCV,
     Action,
     AdjustedRow,
+    BulkDataset,
+    BulkLink,
     DeliveryRow,
     Envelope,
     FOExpiry,
@@ -483,6 +487,40 @@ class AsyncClient:
         sym = _http.normalize_symbol(symbol)
         body = await self._get(f"/v1/unusual/{ex}/{sym}", _unusual_range_query(from_, to, signal))
         return _http.envelope_data(body)  # type: ignore[return-value]
+
+    # ---- bulk parquet downloads (Retail and Pro) ----------------------
+
+    async def bulk_datasets(self) -> list[BulkDataset]:
+        """Datasets you can download whole, with exchanges and first years. Retail or Pro."""
+        return _http.envelope_data(await self._get("/v1/bulk"))  # type: ignore[return-value]
+
+    async def bulk_link(
+        self, name: str, exchange: str | None = None, year: int | None = None
+    ) -> BulkLink:
+        """A 15-minute link to one whole parquet file. See :meth:`Client.bulk_link`."""
+        body = await self._get(
+            f"/v1/bulk/{_http.bulk_name(name)}", _http.bulk_query(exchange, year)
+        )
+        return _http.bulk_link(body)  # type: ignore[return-value]
+
+    async def download(
+        self,
+        name: str,
+        dest: str | os.PathLike[str] | None = None,
+        exchange: str | None = None,
+        year: int | None = None,
+    ) -> Path:
+        """Download one whole parquet file. See :meth:`Client.download`."""
+        link = await self.bulk_link(name, exchange, year)
+        path = _http.bulk_dest(dest, _http.bulk_filename(link, name))
+        await asyncio.to_thread(
+            _http.download_file,
+            link["url"],
+            path,
+            timeout=max(self.timeout, 300.0),
+            max_retries=self.max_retries,
+        )
+        return Path(path)
 
     async def ohlcv_envelope(
         self,
