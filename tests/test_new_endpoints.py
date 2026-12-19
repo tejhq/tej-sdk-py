@@ -403,3 +403,97 @@ def test_async_unusual_and_fo_stats(server):
 
     u, s = asyncio.run(main())
     assert u[0]["signal"] == "move" and s[0]["pcr_oi"] == 0.9
+
+
+def _shp_row(**kw):
+    row = {
+        "symbol": "INFY",
+        "isin": "INE009A01021",
+        "isin_reported": "INE009A01021",
+        "company": "Infosys Limited",
+        "period_end": "2026-06-30",
+        "is_quarter_end": True,
+        "broadcast_at": "2026-07-18T17:02:11+05:30",
+        "submitted_on": "2026-07-18",
+        "promoter_pct": 14.6,
+        "public_pct": 85.4,
+        "dr_pct": 0.0,
+        "employee_trust_pct": None,
+        "is_revised": False,
+        "revised_on": None,
+        "revision_remark": None,
+        "record_id": "123",
+        "xbrl_url": None,
+        "source": "nse",
+    }
+    row.update(kw)
+    return row
+
+
+def test_shareholding_and_latest(server):
+    body = {"data": [_shp_row()], "meta": {"count": 1, "truncated": False}}
+    server.route("/v1/shareholding", lambda p, q: (200, body))
+    server.route("/v1/shareholding/latest", lambda p, q: (200, body))
+    c = Client(base_url=server.base_url, api_key="tej_live_" + "a" * 32, max_retries=0)
+    rows = c.shareholding("infy")
+    assert rows[0]["promoter_pct"] == 14.6
+    assert server.requests[-1][2] == {"symbol": ["INFY"]}
+    c.shareholding(
+        isin=" ine009a01021 ",
+        from_="2025-01-01",
+        to="2026-06-30",
+        quarter_end_only=True,
+        limit=100,
+        offset=200,
+    )
+    assert server.requests[-1][2] == {
+        "isin": ["INE009A01021"],
+        "from": ["2025-01-01"],
+        "to": ["2026-06-30"],
+        "quarter_end_only": ["true"],
+        "limit": ["100"],
+        "offset": ["200"],
+    }
+    c.shareholding()
+    assert server.requests[-1][2] == {}
+    latest = c.shareholding_latest(symbol="INFY", as_of="2026-10-01", quarter_end_only=False)
+    assert latest[0]["period_end"] == "2026-06-30"
+    assert server.requests[-1][1] == "/v1/shareholding/latest"
+    assert server.requests[-1][2] == {
+        "symbol": ["INFY"],
+        "as_of": ["2026-10-01"],
+        "quarter_end_only": ["false"],
+    }
+
+
+def test_shareholding_validation():
+    c = Client(base_url="http://127.0.0.1:9", max_retries=0)
+    with pytest.raises(ValueError):
+        c.shareholding(symbol="INFY", isin="INE009A01021")
+    with pytest.raises(ValueError):
+        c.shareholding(limit=0)
+    with pytest.raises(ValueError):
+        c.shareholding_latest(limit=2001)
+    with pytest.raises(ValueError):
+        c.shareholding(offset=100001)
+    with pytest.raises(ValueError):
+        c.shareholding(from_="2026/01/01")
+    with pytest.raises(ValueError):
+        c.shareholding_latest(as_of="yesterday")
+
+
+def test_async_shareholding(server):
+    body = {"data": [_shp_row()], "meta": {"count": 1}}
+    server.route("/v1/shareholding", lambda p, q: (200, body))
+    server.route("/v1/shareholding/latest", lambda p, q: (200, body))
+
+    async def main():
+        async with AsyncClient(base_url=server.base_url, max_retries=0) as c:
+            return (
+                await c.shareholding("INFY", from_="2020-01-01"),
+                await c.shareholding_latest(isin="INE009A01021", limit=10),
+            )
+
+    a, b = asyncio.run(main())
+    assert a[0]["symbol"] == "INFY" and b[0]["submitted_on"] == "2026-07-18"
+    assert server.requests[-1][2] == {"isin": ["INE009A01021"], "limit": ["10"]}

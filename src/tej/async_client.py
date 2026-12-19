@@ -34,6 +34,7 @@ from .client import (
     _fo_day_query,
     _fo_stats_query,
     _screener_query,
+    _shp_query,
     _unusual_day_query,
     _unusual_exchange,
     _unusual_range_query,
@@ -52,6 +53,7 @@ from .models import (
     MetricsRow,
     ResolveHit,
     ScreenerRow,
+    Shareholding,
     SnapshotRow,
     SymbolInterval,
     UniverseMember,
@@ -486,6 +488,48 @@ class AsyncClient:
         ex = _unusual_exchange(exchange)
         sym = _http.normalize_symbol(symbol)
         body = await self._get(f"/v1/unusual/{ex}/{sym}", _unusual_range_query(from_, to, signal))
+        return _http.envelope_data(body)  # type: ignore[return-value]
+
+    # ---- shareholding (Retail and Pro) -------------------------------
+
+    async def shareholding(
+        self,
+        symbol: str | None = None,
+        isin: str | None = None,
+        from_: str | None = None,
+        to: str | None = None,
+        quarter_end_only: bool | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
+    ) -> list[Shareholding]:
+        """NSE shareholding pattern summaries since December 2015. Retail or Pro.
+
+        ``from_`` and ``to`` match ``period_end``. With ``symbol`` or ``isin``
+        the default is all history; without, at most 184 days, default the
+        last 92. Use ``submitted_on`` as the point-in-time date.
+        """
+        q = _shp_query(symbol, isin, quarter_end_only, limit, offset)
+        q.update(_range_query(from_, to) or {})
+        body = await self._get("/v1/shareholding", q or None)
+        return _http.envelope_data(body)  # type: ignore[return-value]
+
+    async def shareholding_latest(
+        self,
+        symbol: str | None = None,
+        isin: str | None = None,
+        as_of: str | None = None,
+        quarter_end_only: bool | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
+    ) -> list[Shareholding]:
+        """Newest shareholding period per symbol. Retail or Pro.
+
+        ``as_of`` keeps only filings submitted on or before it.
+        """
+        q = _shp_query(symbol, isin, quarter_end_only, limit, offset)
+        if as_of is not None:
+            q["as_of"] = _http.validate_date(as_of, "as_of")
+        body = await self._get("/v1/shareholding/latest", q or None)
         return _http.envelope_data(body)  # type: ignore[return-value]
 
     # ---- bulk parquet downloads (Retail and Pro) ----------------------
