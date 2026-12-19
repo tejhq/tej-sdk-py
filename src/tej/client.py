@@ -30,6 +30,7 @@ from .models import (
     MetricsRow,
     ResolveHit,
     ScreenerRow,
+    Shareholding,
     SnapshotRow,
     SymbolInterval,
     UniverseMember,
@@ -497,6 +498,48 @@ class Client:
         body = self._get(f"/v1/unusual/{ex}/{sym}", _unusual_range_query(from_, to, signal))
         return _http.envelope_data(body)  # type: ignore[return-value]
 
+    # ---- shareholding (Retail and Pro) -------------------------------
+
+    def shareholding(
+        self,
+        symbol: str | None = None,
+        isin: str | None = None,
+        from_: str | None = None,
+        to: str | None = None,
+        quarter_end_only: bool | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
+    ) -> list[Shareholding]:
+        """NSE shareholding pattern summaries since December 2015. Retail or Pro.
+
+        ``from_`` and ``to`` match ``period_end``. With ``symbol`` or ``isin``
+        the default is all history; without, at most 184 days, default the
+        last 92. Use ``submitted_on`` as the point-in-time date.
+        """
+        q = _shp_query(symbol, isin, quarter_end_only, limit, offset)
+        q.update(_range_query(from_, to) or {})
+        body = self._get("/v1/shareholding", q or None)
+        return _http.envelope_data(body)  # type: ignore[return-value]
+
+    def shareholding_latest(
+        self,
+        symbol: str | None = None,
+        isin: str | None = None,
+        as_of: str | None = None,
+        quarter_end_only: bool | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
+    ) -> list[Shareholding]:
+        """Newest shareholding period per symbol. Retail or Pro.
+
+        ``as_of`` keeps only filings submitted on or before it.
+        """
+        q = _shp_query(symbol, isin, quarter_end_only, limit, offset)
+        if as_of is not None:
+            q["as_of"] = _http.validate_date(as_of, "as_of")
+        body = self._get("/v1/shareholding/latest", q or None)
+        return _http.envelope_data(body)  # type: ignore[return-value]
+
     # ---- envelope variants (with meta) ---------------------------------
 
     # ---- bulk parquet downloads (Retail and Pro) ----------------------
@@ -632,6 +675,33 @@ def _unusual_range_query(
     from_: str | None, to: str | None, signal: str | None
 ) -> dict[str, str] | None:
     return _unusual_signal(signal, _range_query(from_, to) or {})
+
+
+def _shp_query(
+    symbol: str | None,
+    isin: str | None,
+    quarter_end_only: bool | None,
+    limit: int | None,
+    offset: int | None,
+) -> dict[str, str]:
+    if symbol is not None and isin is not None:
+        raise ValueError("pass symbol= or isin=, not both")
+    q: dict[str, str] = {}
+    if symbol is not None:
+        q["symbol"] = _http.normalize_symbol(symbol)
+    if isin is not None:
+        q["isin"] = isin.strip().upper()
+    if quarter_end_only is not None:
+        q["quarter_end_only"] = "true" if quarter_end_only else "false"
+    if limit is not None:
+        if not 1 <= limit <= 2000:
+            raise ValueError("limit must be 1 to 2000")
+        q["limit"] = str(limit)
+    if offset is not None:
+        if not 0 <= offset <= 100000:
+            raise ValueError("offset must be 0 to 100000")
+        q["offset"] = str(offset)
+    return q
 
 
 def _fo_contract_query(

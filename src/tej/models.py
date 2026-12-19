@@ -174,6 +174,33 @@ class UnusualRow(TypedDict):
     turnover: float | None
 
 
+class Shareholding(TypedDict):
+    """One NSE shareholding pattern summary for a symbol and ``period_end``.
+
+    ``submitted_on`` is the point-in-time date. Values are the latest
+    revision; ``is_revised`` flags rows changed after first filing.
+    """
+
+    symbol: str
+    isin: str | None
+    isin_reported: str | None
+    company: str | None
+    period_end: str
+    is_quarter_end: bool
+    broadcast_at: str | None
+    submitted_on: str
+    promoter_pct: float | None
+    public_pct: float | None
+    dr_pct: float | None
+    employee_trust_pct: float | None
+    is_revised: bool
+    revised_on: str | None
+    revision_remark: str | None
+    record_id: str
+    xbrl_url: str | None
+    source: str
+
+
 class SymbolInterval(TypedDict):
     isin: str
     symbol: str

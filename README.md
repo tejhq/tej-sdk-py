@@ -191,6 +191,19 @@ c.unusual("2026-11-09", signal="fut_oi")
 c.unusual_history("DIVISLAB", "2015-01-01")   # one stock's unusual days
 ```
 
+## Shareholding (Retail and Pro)
+
+NSE shareholding pattern summaries per quarter since December 2015: promoter, public, DR and employee trust percent. Use `submitted_on` as the point-in-time date, not `period_end`.
+
+```python
+rows = c.shareholding("INFY")                          # full history, oldest first
+for r in rows[-4:]:
+    print(r["period_end"], r["promoter_pct"], r["public_pct"], r["submitted_on"])
+
+c.shareholding(from_="2026-04-01", to="2026-06-30", quarter_end_only=True)   # every stock, one quarter
+c.shareholding_latest(symbol="INFY", as_of="2026-10-01")   # newest filed by that date
+```
+
 ## Bulk parquet downloads (Retail and Pro)
 
 Whole parquet files up to the latest session: prices, adjusted prices, delivery, metrics, corporate actions, symbol history, universe, F&O, Greeks, F&O stats, deals, insider trades, SAST, pledges, index membership and unusual activity. Each link request is one call.
@@ -230,6 +243,8 @@ df = pd.read_parquet(c.bulk_link("delivery", year=2026)["url"])   # link works 1
 | `c.unusual(date=None, signal=None, exchange="nse")` | `GET /v1/unusual/{exchange}` | retail | `list[UnusualRow]` |
 | `c.unusual_envelope(date=None, signal=None, exchange="nse")` | same, with `meta["date"]` and `meta["count"]` | retail | `Envelope` |
 | `c.unusual_history(symbol, from_=None, to=None, signal=None, exchange="nse")` | `GET /v1/unusual/{exchange}/{symbol}` | retail | `list[UnusualRow]` |
+| `c.shareholding(symbol=None, isin=None, from_=None, to=None, quarter_end_only=None, limit=None, offset=None)` | `GET /v1/shareholding` | retail | `list[Shareholding]` |
+| `c.shareholding_latest(symbol=None, isin=None, as_of=None, quarter_end_only=None, limit=None, offset=None)` | `GET /v1/shareholding/latest` | retail | `list[Shareholding]` |
 | `c.screener_envelope(...)` | same, with `meta["total"]` and `meta["date"]` | pro | `Envelope` |
 | `c.bulk_datasets()` | `GET /v1/bulk` | retail | `list[BulkDataset]` |
 | `c.bulk_link(name, exchange=None, year=None)` | `GET /v1/bulk/{name}` | retail | `BulkLink` |
@@ -291,6 +306,7 @@ except ProRequiredError as e:
 - **NSE delivery %**: 2010-01-04 to today, from the security-wise delivery position (MTO) file (free key)
 - **BSE delivery %**: 2024-07-08 to today, from the gross deliverables file (SCBSEALL) (free key)
 - **NSE F&O end of day**: 2010 to today, futures and options (Retail and Pro)
+- **NSE shareholding pattern summary**: December 2015 to today, per quarter (Retail and Pro)
 - **Cron refresh**: weekdays 18:30 IST, 21:30 IST retry
 
 Keyless endpoints are served at the Cloudflare edge from pre-rendered JSON, so most requests return in well under a second and repeat requests are cache hits. OHLCV, snapshot, actions and status are limited to 5 requests per 10 seconds per IP, with or without a key. Without a key, the first three also share 500 calls a day per IP; the SDK retries 429s with backoff. Keyed requests bypass the edge cache and carry `X-RateLimit-Limit-Day` and `X-RateLimit-Remaining-Day` headers: 1,000 a day and 300 a minute on a free key.

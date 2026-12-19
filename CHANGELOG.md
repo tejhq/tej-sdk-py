@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.0
+
+- NSE shareholding pattern summaries since December 2015, Retail and Pro: `shareholding()` and `shareholding_latest()` on both clients. `shareholding_latest(as_of=...)` keeps only filings submitted by that date.
+- `Shareholding` model.
+
 ## 0.8.0
 
 - Bulk parquet downloads, Retail and Pro: `bulk_datasets()`, `bulk_link()` and `download()` on both clients. `download("prices_adjusted", year=2025)` saves the whole file up to the latest session; the link itself needs no key and lasts 15 minutes.
