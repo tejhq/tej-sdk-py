@@ -201,6 +201,132 @@ class Shareholding(TypedDict):
     source: str
 
 
+class Deal(TypedDict):
+    """One NSE bulk or block deal. ``is_prop`` marks known prop and HFT clients."""
+
+    date: str
+    symbol: str
+    isin: str | None
+    deal_type: Literal["bulk", "block"]
+    client: str
+    client_norm: str | None
+    side: Literal["BUY", "SELL"]
+    qty: int
+    price: float
+    value: float | None
+    remarks: str | None
+    is_prop: bool
+
+
+class InsiderTrade(TypedDict):
+    """One SEBI PIT Reg 7 insider transaction. ``broadcast_at`` is IST."""
+
+    broadcast_at: str
+    symbol: str
+    isin: str | None
+    person: str | None
+    category: str | None
+    security_type: str | None
+    txn_type: str | None
+    side: str | None
+    mode: str | None
+    qty: int | None
+    value: float | None
+    price: float | None
+    pre_qty: int | None
+    pre_pct: float | None
+    post_qty: int | None
+    post_pct: float | None
+    trade_from: str | None
+    trade_to: str | None
+    intimated_on: str | None
+    exchange: str | None
+    filing_id: str | None
+    record_id: str | None
+    submission: str | None
+    source: str | None
+
+
+class SASTDisclosure(TypedDict):
+    """One SAST Reg 29 acquisition or sale disclosure. ``source`` is reg29 or sdd."""
+
+    broadcast_at: str
+    symbol: str
+    isin: str | None
+    acquirer: str | None
+    is_promoter: bool | None
+    regulation: str | None
+    mode: str | None
+    side: str | None
+    qty: int | None
+    pct: float | None
+    post_qty: int | None
+    post_pct: float | None
+    trade_from: str | None
+    trade_to: str | None
+    filing_id: str | None
+    source: str | None
+
+
+class PledgeEvent(TypedDict):
+    """One SAST Reg 31 promoter pledge or encumbrance event."""
+
+    broadcast_at: str
+    symbol: str
+    isin: str | None
+    promoter: str | None
+    lender: str | None
+    event: str | None
+    encumbrance_type: str | None
+    qty: int | None
+    pre_pct: float | None
+    post_pct: float | None
+    event_date: str | None
+    filing_id: str | None
+
+
+class IndexSummary(TypedDict):
+    """One NSE index with its size today, first date of history and validation totals."""
+
+    index: str
+    slug: str
+    size: int
+    history_from: str
+    validation_captures: int
+    validation_matched: int
+    validation_expected: int
+    validation_rate: float | None
+    note: str | None
+
+
+class IndexMember(TypedDict):
+    """One constituent on a date. ``valid_to`` is inclusive, ``None`` while still a member."""
+
+    symbol: str
+    isin: str | None
+    valid_from: str
+    valid_to: str | None
+
+
+class IndexChange(TypedDict):
+    """One inclusion (``in``) or exclusion (``out``), effective on ``date``."""
+
+    date: str
+    action: Literal["in", "out"]
+    symbol: str
+    isin: str | None
+
+
+class IndexSpan(TypedDict):
+    """One continuous stretch of a stock in an index under one symbol and ISIN."""
+
+    index: str
+    symbol: str
+    isin: str | None
+    valid_from: str
+    valid_to: str | None
+
+
 class SymbolInterval(TypedDict):
     isin: str
     symbol: str

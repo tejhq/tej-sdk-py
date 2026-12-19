@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.0
+
+- NSE disclosures, Retail and Pro: `deals()` (bulk and block deals since 2010), `insider_trades()` (SEBI PIT Reg 7 since December 2015), `sast()` (SAST Reg 29) and `pledges()` (SAST Reg 31 promoter pledges) on both clients.
+- NSE index membership, Retail and Pro: `indices()`, `index_members(name, date=None)`, `index_changes(name, from_=None, to=None)` and `index_membership(symbol=None, isin=None)`.
+- `status()`: pipeline freshness from `/v1/status`, keyless.
+- `Deal`, `InsiderTrade`, `SASTDisclosure`, `PledgeEvent`, `IndexSummary`, `IndexMember`, `IndexChange` and `IndexSpan` models.
+- Docs: metrics, universe, batch, resolve and screener need a Retail or Pro key, not only Pro.
+
 ## 0.9.0
 
 - NSE shareholding pattern summaries since December 2015, Retail and Pro: `shareholding()` and `shareholding_latest()` on both clients. `shareholding_latest(as_of=...)` keeps only filings submitted by that date.

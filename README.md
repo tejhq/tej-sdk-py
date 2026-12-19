@@ -117,10 +117,10 @@ c.symbols("nse", symbol="HDFCBANK")
 c.me()
 ```
 
-## Pro endpoints
+## Retail and Pro endpoints
 
 ```python
-c = Client(api_key="tej_live_...")   # a key on the Pro tier
+c = Client(api_key="tej_live_...")   # a key on the Retail or Pro tier
 
 # Derived metrics per day: returns, 52w high/low, average volume and turnover
 m = c.metrics("RELIANCE", "nse", "2026-01-01")
@@ -204,6 +204,34 @@ c.shareholding(from_="2026-04-01", to="2026-06-30", quarter_end_only=True)   # e
 c.shareholding_latest(symbol="INFY", as_of="2026-10-01")   # newest filed by that date
 ```
 
+## Disclosures (Retail and Pro)
+
+NSE bulk and block deals since 2010, SEBI PIT insider trades and SAST Reg 29 disclosures since December 2015, promoter pledges since 2014. Newest first, `limit` 1 to 2000 (default 500).
+
+```python
+c = Client(api_key="tej_live_...")   # Retail or Pro
+
+c.insider_trades("TCS", from_="2026-01-01", to="2026-12-31", category="Promoter")
+c.deals(from_="2026-12-08", to="2026-12-12", type_="block", exclude_prop=True)
+c.deals("RELIANCE", client="Kotak Mahindra")   # last 90 days, client name matched loosely
+c.sast("ADANIENT")
+c.pledges(date="2026-12-01")                    # every stock, one day
+```
+
+Without `symbol`, deals allow up to 366 days and insider, SAST and pledges up to 31 days (default the last 7).
+
+## Index membership (Retail and Pro)
+
+Point-in-time members of 19 NSE indices, rebuilt from NSE Indices press releases and constituent files.
+
+```python
+c.indices()                                     # names, size today, history_from, validation
+c.index_members("NIFTY 50")                     # today
+c.index_members("banknifty", date="2015-06-30") # any case or slug form
+c.index_changes("NIFTY 50", from_="2024-01-01") # inclusions ("in") and exclusions ("out")
+c.index_membership("RELIANCE")                  # every index it was in, and when
+```
+
 ## Bulk parquet downloads (Retail and Pro)
 
 Whole parquet files up to the latest session: prices, adjusted prices, delivery, metrics, corporate actions, symbol history, universe, F&O, Greeks, F&O stats, deals, insider trades, SAST, pledges, index membership and unusual activity. Each link request is one call.
@@ -230,11 +258,11 @@ df = pd.read_parquet(c.bulk_link("delivery", year=2026)["url"])   # link works 1
 | `c.delivery(symbol, exchange="nse", from_=None, to=None)` | `GET /v1/delivery/{exchange}/{symbol}` | free key | `list[DeliveryRow]` |
 | `c.symbols(exchange, symbol=None, isin=None)` | `GET /v1/symbols/{exchange}` | free key | `list[SymbolInterval]` |
 | `c.me()` | `GET /v1/me` | free key | `dict` |
-| `c.metrics(symbol, exchange, from_=None, to=None)` | `GET /v1/metrics/{exchange}/{symbol}` | pro | `list[MetricsRow]` |
-| `c.universe(name, exchange="nse", as_of=None)` | `GET /v1/universe/{name}` | pro | `list[UniverseMember]` |
-| `c.batch(symbols, exchange="nse", from_=None, to=None)` | `GET /v1/batch` | pro | `dict[str, list[OHLCV]]` |
-| `c.resolve(q, exchange="both", limit=5)` | `GET /v1/resolve` | pro | `list[ResolveHit]` |
-| `c.screener(exchange="nse", date=None, universe=None, filters=None, sort=None, order=None, limit=50, offset=0)` | `GET /v1/screener` | pro | `list[ScreenerRow]` |
+| `c.metrics(symbol, exchange, from_=None, to=None)` | `GET /v1/metrics/{exchange}/{symbol}` | retail | `list[MetricsRow]` |
+| `c.universe(name, exchange="nse", as_of=None)` | `GET /v1/universe/{name}` | retail | `list[UniverseMember]` |
+| `c.batch(symbols, exchange="nse", from_=None, to=None)` | `GET /v1/batch` | retail | `dict[str, list[OHLCV]]` |
+| `c.resolve(q, exchange="both", limit=5)` | `GET /v1/resolve` | retail | `list[ResolveHit]` |
+| `c.screener(exchange="nse", date=None, universe=None, filters=None, sort=None, order=None, limit=50, offset=0)` | `GET /v1/screener` | retail | `list[ScreenerRow]` |
 | `c.fo_chain(symbol, date=None, expiry=None)` | `GET /v1/fo/chain/{symbol}` | retail | `list[FORow]` |
 | `c.fo_expiries(symbol, date=None)` | `GET /v1/fo/expiries/{symbol}` | retail | `list[FOExpiry]` |
 | `c.fo_futures(symbol, from_=None, to=None)` | `GET /v1/fo/futures/{symbol}` | retail | `list[FORow]` |
@@ -245,10 +273,19 @@ df = pd.read_parquet(c.bulk_link("delivery", year=2026)["url"])   # link works 1
 | `c.unusual_history(symbol, from_=None, to=None, signal=None, exchange="nse")` | `GET /v1/unusual/{exchange}/{symbol}` | retail | `list[UnusualRow]` |
 | `c.shareholding(symbol=None, isin=None, from_=None, to=None, quarter_end_only=None, limit=None, offset=None)` | `GET /v1/shareholding` | retail | `list[Shareholding]` |
 | `c.shareholding_latest(symbol=None, isin=None, as_of=None, quarter_end_only=None, limit=None, offset=None)` | `GET /v1/shareholding/latest` | retail | `list[Shareholding]` |
-| `c.screener_envelope(...)` | same, with `meta["total"]` and `meta["date"]` | pro | `Envelope` |
+| `c.deals(symbol=None, date=None, from_=None, to=None, type_=None, side=None, client=None, exclude_prop=None, limit=None)` | `GET /v1/deals` | retail | `list[Deal]` |
+| `c.insider_trades(symbol=None, date=None, from_=None, to=None, category=None, side=None, mode=None, limit=None)` | `GET /v1/insider` | retail | `list[InsiderTrade]` |
+| `c.sast(symbol=None, date=None, from_=None, to=None, limit=None)` | `GET /v1/sast` | retail | `list[SASTDisclosure]` |
+| `c.pledges(symbol=None, date=None, from_=None, to=None, limit=None)` | `GET /v1/pledges` | retail | `list[PledgeEvent]` |
+| `c.indices()` | `GET /v1/index` | retail | `list[IndexSummary]` |
+| `c.index_members(name, date=None)` | `GET /v1/index/{name}` | retail | `list[IndexMember]` |
+| `c.index_changes(name, from_=None, to=None, limit=None)` | `GET /v1/index/{name}/changes` | retail | `list[IndexChange]` |
+| `c.index_membership(symbol=None, isin=None, limit=None)` | `GET /v1/index/membership` | retail | `list[IndexSpan]` |
+| `c.screener_envelope(...)` | same, with `meta["total"]` and `meta["date"]` | retail | `Envelope` |
 | `c.bulk_datasets()` | `GET /v1/bulk` | retail | `list[BulkDataset]` |
 | `c.bulk_link(name, exchange=None, year=None)` | `GET /v1/bulk/{name}` | retail | `BulkLink` |
 | `c.download(name, dest=None, exchange=None, year=None)` | same, then fetches the file | retail | `pathlib.Path` |
+| `c.status()` | `GET /v1/status` | keyless | `dict` |
 | `c.health()`, `c.ready()` | `GET /health`, `GET /ready` | keyless | `dict` |
 
 Need the response envelope (with `meta`)? Use `c.ohlcv_envelope(...)`, which returns the raw `{"data": [...], "meta": {...}}` dict.

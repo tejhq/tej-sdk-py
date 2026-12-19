@@ -30,9 +30,16 @@ from typing import Any, cast
 
 from . import _http
 from .client import (
+    _deals_query,
+    _event_limit,
+    _event_query,
+    _event_side,
+    _event_text,
     _fo_contract_query,
     _fo_day_query,
     _fo_stats_query,
+    _index_membership_query,
+    _index_name,
     _screener_query,
     _shp_query,
     _unusual_day_query,
@@ -45,13 +52,21 @@ from .models import (
     AdjustedRow,
     BulkDataset,
     BulkLink,
+    Deal,
     DeliveryRow,
     Envelope,
     FOExpiry,
     FORow,
     FOStatsRow,
+    IndexChange,
+    IndexMember,
+    IndexSpan,
+    IndexSummary,
+    InsiderTrade,
     MetricsRow,
+    PledgeEvent,
     ResolveHit,
+    SASTDisclosure,
     ScreenerRow,
     Shareholding,
     SnapshotRow,
@@ -123,6 +138,11 @@ class AsyncClient:
 
     async def ready(self) -> dict[str, Any]:
         body = await self._get("/ready")
+        return body if isinstance(body, dict) else {}
+
+    async def status(self) -> dict[str, Any]:
+        """Pipeline freshness: last ``trading_date`` published and when. Keyless."""
+        body = await self._get("/v1/status")
         return body if isinstance(body, dict) else {}
 
     # ---- market data ---------------------------------------------------
@@ -228,7 +248,7 @@ class AsyncClient:
         from_: str | None = None,
         to: str | None = None,
     ) -> list[MetricsRow]:
-        """Per-day derived metrics on adjusted close. Needs a Pro key.
+        """Per-day derived metrics on adjusted close. Needs a Retail or Pro key.
 
         Returns at 1/5/21/63/126/252 days and YTD, 52-week high and low with
         distance, average volume and turnover. Rolling fields are ``None``
@@ -245,7 +265,7 @@ class AsyncClient:
         exchange: str = "nse",
         as_of: str | None = None,
     ) -> list[UniverseMember]:
-        """Point-in-time liquidity universe. Needs a Pro key.
+        """Point-in-time liquidity universe. Needs a Retail or Pro key.
 
         ``name`` is ``liquid100``, ``liquid250`` or ``liquid500``: the top N
         by trailing 63-day turnover at the latest monthly rebalance on or
@@ -268,7 +288,7 @@ class AsyncClient:
         from_: str | None = None,
         to: str | None = None,
     ) -> dict[str, list[OHLCV]]:
-        """OHLCV for up to 50 symbols in one request. Needs a Pro key.
+        """OHLCV for up to 50 symbols in one request. Needs a Retail or Pro key.
 
         Returns a dict keyed by symbol; unknown symbols map to ``[]``.
         """
@@ -290,7 +310,7 @@ class AsyncClient:
         exchange: str = "both",
         limit: int = 5,
     ) -> list[ResolveHit]:
-        """Resolve free text to symbols. Needs a Pro key.
+        """Resolve free text to symbols. Needs a Retail or Pro key.
 
         ``"Reliance Industries"``, ``"tata mot"``, ``"infosis"`` or a former
         ticker like ``"ZOMATO"`` all resolve. Best match first, with
@@ -317,7 +337,7 @@ class AsyncClient:
         limit: int = 50,
         offset: int = 0,
     ) -> list[ScreenerRow]:
-        """Screen the whole market on one trading day. Needs a Pro key.
+        """Screen the whole market on one trading day. Needs a Retail or Pro key.
 
         See :meth:`tej.Client.screener` for the argument semantics.
         """
@@ -530,6 +550,135 @@ class AsyncClient:
         if as_of is not None:
             q["as_of"] = _http.validate_date(as_of, "as_of")
         body = await self._get("/v1/shareholding/latest", q or None)
+        return _http.envelope_data(body)  # type: ignore[return-value]
+
+    # ---- disclosures (Retail and Pro) --------------------------------
+
+    async def deals(
+        self,
+        symbol: str | None = None,
+        date: str | None = None,
+        from_: str | None = None,
+        to: str | None = None,
+        type_: str | None = None,
+        side: str | None = None,
+        client: str | None = None,
+        exclude_prop: bool | None = None,
+        limit: int | None = None,
+    ) -> list[Deal]:
+        """NSE bulk and block deals since 2010, newest first. Retail or Pro.
+
+        Pass ``symbol``, or ``date``, or ``from_`` and ``to``. Without ``symbol``
+        the range is at most 366 days; with only ``symbol`` the last 90 days.
+        ``type_`` is bulk or block, ``side`` buy or sell, ``client`` part of the
+        client name. ``exclude_prop`` drops known prop and HFT clients. ``limit``
+        1 to 2000, default 500.
+        """
+        q = _deals_query(symbol, date, from_, to, type_, side, client, exclude_prop, limit)
+        body = await self._get("/v1/deals", q)
+        return _http.envelope_data(body)  # type: ignore[return-value]
+
+    async def insider_trades(
+        self,
+        symbol: str | None = None,
+        date: str | None = None,
+        from_: str | None = None,
+        to: str | None = None,
+        category: str | None = None,
+        side: str | None = None,
+        mode: str | None = None,
+        limit: int | None = None,
+    ) -> list[InsiderTrade]:
+        """SEBI PIT Reg 7 insider trades on NSE since December 2015, newest first. Retail or Pro.
+
+        Dates match ``broadcast_at`` (IST). With ``symbol`` any range, default the
+        last 90 days; without, at most 31 days, default the last 7. ``category``
+        matches the start (``"Promoter"``), ``mode`` part of the mode.
+        """
+        q = _event_query(symbol, date, from_, to, limit)
+        if category is not None:
+            q["category"] = _event_text(category, "category")
+        if side is not None:
+            q["side"] = _event_side(side)
+        if mode is not None:
+            q["mode"] = _event_text(mode, "mode")
+        body = await self._get("/v1/insider", q or None)
+        return _http.envelope_data(body)  # type: ignore[return-value]
+
+    async def sast(
+        self,
+        symbol: str | None = None,
+        date: str | None = None,
+        from_: str | None = None,
+        to: str | None = None,
+        limit: int | None = None,
+    ) -> list[SASTDisclosure]:
+        """SAST Reg 29 acquisition and sale disclosures since December 2015. Retail or Pro.
+
+        Same symbol, date and range rules as :meth:`insider_trades`.
+        """
+        body = await self._get("/v1/sast", _event_query(symbol, date, from_, to, limit) or None)
+        return _http.envelope_data(body)  # type: ignore[return-value]
+
+    async def pledges(
+        self,
+        symbol: str | None = None,
+        date: str | None = None,
+        from_: str | None = None,
+        to: str | None = None,
+        limit: int | None = None,
+    ) -> list[PledgeEvent]:
+        """SAST Reg 31 promoter pledge events since 2014: create, release, invoke. Retail or Pro.
+
+        Same symbol, date and range rules as :meth:`insider_trades`.
+        """
+        body = await self._get("/v1/pledges", _event_query(symbol, date, from_, to, limit) or None)
+        return _http.envelope_data(body)  # type: ignore[return-value]
+
+    # ---- index membership (Retail and Pro) ---------------------------
+
+    async def indices(self) -> list[IndexSummary]:
+        """NSE indices with size today, first date of history and validation. Retail or Pro."""
+        body = await self._get("/v1/index")
+        return _http.envelope_data(body)  # type: ignore[return-value]
+
+    async def index_members(self, name: str, date: str | None = None) -> list[IndexMember]:
+        """Members of one index on ``date`` (default today). Retail or Pro.
+
+        ``name`` in any case or slug form: ``"NIFTY 50"``, ``"nifty50"``, ``"BANKNIFTY"``.
+        """
+        q = {"date": _http.validate_date(date, "date")} if date is not None else None
+        body = await self._get(f"/v1/index/{_index_name(name)}", q)
+        return _http.envelope_data(body)  # type: ignore[return-value]
+
+    async def index_changes(
+        self,
+        name: str,
+        from_: str | None = None,
+        to: str | None = None,
+        limit: int | None = None,
+    ) -> list[IndexChange]:
+        """Inclusions and exclusions of one index, newest first. Retail or Pro.
+
+        ``to`` defaults to today and ``from_`` to 365 days before it.
+        """
+        q = _range_query(from_, to) or {}
+        if limit is not None:
+            q["limit"] = _event_limit(limit)
+        body = await self._get(f"/v1/index/{_index_name(name)}/changes", q or None)
+        return _http.envelope_data(body)  # type: ignore[return-value]
+
+    async def index_membership(
+        self,
+        symbol: str | None = None,
+        isin: str | None = None,
+        limit: int | None = None,
+    ) -> list[IndexSpan]:
+        """Every index a stock was in, and when. Retail or Pro.
+
+        Pass ``symbol`` (current or former) or ``isin``, not both.
+        """
+        body = await self._get("/v1/index/membership", _index_membership_query(symbol, isin, limit))
         return _http.envelope_data(body)  # type: ignore[return-value]
 
     # ---- bulk parquet downloads (Retail and Pro) ----------------------
