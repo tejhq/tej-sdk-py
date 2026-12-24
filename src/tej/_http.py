@@ -7,24 +7,36 @@ real parallelism without dragging in ``httpx``/``aiohttp``.
 
 from __future__ import annotations
 
+import http.client
 import json
+import os
 import random
 import re
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
+import warnings
 from collections.abc import Mapping
 from typing import Any, Callable
 
 from ._version import __version__
-from .exceptions import NetworkError, ServerError, TejError, from_status
+from .exceptions import (
+    NetworkError,
+    RateLimitError,
+    ServerError,
+    TejError,
+    TruncatedWarning,
+    from_status,
+)
 
 DEFAULT_BASE_URL = "https://api.tejhq.dev"
 DEFAULT_TIMEOUT = 30.0
 DEFAULT_MAX_RETRIES = 3
 DEFAULT_BACKOFF_BASE = 0.4
 DEFAULT_BACKOFF_CAP = 4.0
+MAX_RATE_LIMIT_WAIT = 60.0
 USER_AGENT = f"tej-sdk-py/{__version__}"
 
 RETRYABLE_STATUSES = frozenset({429, 500, 502, 503, 504})
@@ -78,6 +90,43 @@ def _backoff_sleep(attempt: int, base: float, cap: float) -> float:
     return float(expo / 2 + jitter)
 
 
+def _retry_after(headers: Mapping[str, str]) -> float | None:
+    value = headers.get("retry-after", "").strip()
+    return float(value) if re.match(r"^[0-9]{1,9}$", value) else None
+
+
+def _is_daily_quota(body: Any, headers: Mapping[str, str]) -> bool:
+    if isinstance(body, dict) and body.get("error") == "quota_exceeded":
+        return True
+    return headers.get("x-ratelimit-remaining-day", "").strip() == "0"
+
+
+def _retry_delay(
+    status: int,
+    body: Any,
+    headers: Mapping[str, str],
+    attempt: int,
+    waited: float,
+    base: float = DEFAULT_BACKOFF_BASE,
+    cap: float = DEFAULT_BACKOFF_CAP,
+) -> float | None:
+    """Seconds to wait before retrying this response, or None to raise it now.
+
+    ``waited`` is the time already spent on ``Retry-After`` for this call.
+    """
+    if status not in RETRYABLE_STATUSES:
+        return None
+    delay = _backoff_sleep(attempt, base, cap)
+    if status != 429:
+        return delay
+    if _is_daily_quota(body, headers):
+        return None
+    after = _retry_after(headers)
+    if after is None:
+        return delay
+    return after + delay if waited + after <= MAX_RATE_LIMIT_WAIT else None
+
+
 def _parse_body(raw: bytes, status: int, request_id: str | None) -> Any:
     if not raw:
         return None
@@ -93,7 +142,12 @@ def _parse_body(raw: bytes, status: int, request_id: str | None) -> Any:
         return None
 
 
-def _raise_for_status(status: int, body: Any, request_id: str | None) -> None:
+def _raise_for_status(
+    status: int,
+    body: Any,
+    request_id: str | None,
+    headers: Mapping[str, str] | None = None,
+) -> None:
     if 200 <= status < 300:
         return
     error_code: str | None = None
@@ -105,7 +159,12 @@ def _raise_for_status(status: int, body: Any, request_id: str | None) -> None:
             message = msg
         elif error_code:
             message = error_code
-    raise from_status(status, message, error_code=error_code, request_id=request_id)
+    exc = from_status(status, message, error_code=error_code, request_id=request_id)
+    if isinstance(exc, RateLimitError):
+        exc.retry_after = _retry_after(headers or {})
+        if exc.retry_after is not None and message == f"HTTP {status}":
+            exc.args = (f"{message}: rate limited, retry after {exc.retry_after:.0f} seconds",)
+    raise exc
 
 
 def request_json(
@@ -123,13 +182,16 @@ def request_json(
 
     Returns ``(status, parsed_json_or_none, response_headers)``. Raises
     :class:`TejError` on 4xx/5xx after exhausting retries, or
-    :class:`NetworkError` on transport failure.
+    :class:`NetworkError` on transport failure. A 429 waits for ``Retry-After``,
+    at most ``MAX_RATE_LIMIT_WAIT`` seconds in all; a used up daily quota raises
+    at once.
     """
     merged_headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
     if headers:
         merged_headers.update(headers)
 
     last_exc: BaseException | None = None
+    waited = 0.0
     for attempt in range(max_retries + 1):
         req = urllib.request.Request(url, method=method, headers=dict(merged_headers))
         try:
@@ -139,10 +201,7 @@ def request_json(
                 raw = resp.read()
                 request_id = resp_headers.get("x-request-id")
                 body = _parse_body(raw, status, request_id)
-                if status in RETRYABLE_STATUSES and attempt < max_retries:
-                    sleep(_backoff_sleep(attempt, backoff_base, backoff_cap))
-                    continue
-                _raise_for_status(status, body, request_id)
+                _raise_for_status(status, body, request_id, resp_headers)
                 return status, body, resp_headers
         except urllib.error.HTTPError as exc:
             status = exc.code
@@ -150,10 +209,14 @@ def request_json(
             raw = exc.read() if hasattr(exc, "read") else b""
             request_id = resp_headers.get("x-request-id")
             body = _parse_body(raw, status, request_id)
-            if status in RETRYABLE_STATUSES and attempt < max_retries:
-                sleep(_backoff_sleep(attempt, backoff_base, backoff_cap))
+            delay = _retry_delay(
+                status, body, resp_headers, attempt, waited, backoff_base, backoff_cap
+            )
+            if delay is not None and attempt < max_retries:
+                waited += delay if status == 429 else 0.0
+                sleep(delay)
                 continue
-            _raise_for_status(status, body, request_id)
+            _raise_for_status(status, body, request_id, resp_headers)
             return status, body, resp_headers  # unreachable; keeps type checker happy
         except urllib.error.URLError as exc:
             last_exc = exc
@@ -171,6 +234,47 @@ def request_json(
     raise NetworkError(f"request to {url} failed after {max_retries} retries: {last_exc}")
 
 
+def _expected_bytes(resp: Any, link_bytes: Any) -> int | None:
+    """Body size to check against, None when chunked framing already proves the end."""
+    encoding = (resp.headers.get("Content-Encoding") or "identity").strip().lower()
+    if encoding != "identity":
+        raise TejError(f"download came back with Content-Encoding {encoding}, cannot verify it")
+    length = (resp.headers.get("Content-Length") or "").strip()
+    if length.isdigit():
+        return int(length)
+    if "chunked" in (resp.headers.get("Transfer-Encoding") or "").lower():
+        return None
+    if isinstance(link_bytes, int) and link_bytes > 0:
+        return link_bytes
+    raise TejError("download has no Content-Length, cannot verify that it is complete")
+
+
+def _fetch_to(url: str, part: str, link_bytes: Any, timeout: float, chunk_size: int) -> int:
+    headers = {"User-Agent": USER_AGENT, "Accept-Encoding": "identity"}
+    req = urllib.request.Request(url, headers=headers)
+    try:
+        resp = urllib.request.urlopen(req, timeout=timeout)
+    except urllib.error.HTTPError:
+        raise
+    except (http.client.HTTPException, OSError) as exc:
+        raise NetworkError(f"download failed: {exc}") from exc
+    n = 0
+    with resp, open(part, "xb") as f:
+        expected = _expected_bytes(resp, link_bytes)
+        while True:
+            try:
+                chunk = resp.read(chunk_size)
+            except (http.client.HTTPException, OSError) as exc:
+                raise NetworkError(f"download cut short after {n} bytes: {exc!r}") from exc
+            if not chunk:
+                break
+            f.write(chunk)
+            n += len(chunk)
+    if expected is not None and n != expected:
+        raise NetworkError(f"download incomplete: got {n} of {expected} bytes")
+    return n
+
+
 def download_file(
     url: str,
     dest: str,
@@ -179,40 +283,45 @@ def download_file(
     max_retries: int = DEFAULT_MAX_RETRIES,
     chunk_size: int = 1 << 20,
     sleep: Callable[[float], None] = time.sleep,
+    link_bytes: Any = None,
+    refresh: Callable[[], Mapping[str, Any]] | None = None,
 ) -> int:
-    """Stream ``url`` to ``dest`` via ``dest + ".part"``, without the API key. Returns bytes."""
-    import os
+    """Stream ``url`` to ``dest`` without the API key. Returns bytes.
 
-    part = dest + ".part"
-    last_exc: BaseException | None = None
+    Writes to a ``.part`` file beside ``dest`` and renames it only when every
+    byte arrived. ``refresh`` returns a new bulk link when a retry finds the
+    old one expired.
+    """
+    waited = 0.0
     for attempt in range(max_retries + 1):
-        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        part = f"{dest}.{uuid.uuid4().hex[:8]}.part"
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp, open(part, "wb") as f:
-                n = 0
-                while True:
-                    chunk = resp.read(chunk_size)
-                    if not chunk:
-                        break
-                    f.write(chunk)
-                    n += len(chunk)
+            n = _fetch_to(url, part, link_bytes, timeout, chunk_size)
             os.replace(part, dest)
             return n
         except urllib.error.HTTPError as exc:
-            raw = exc.read() if hasattr(exc, "read") else b""
-            if exc.code in RETRYABLE_STATUSES and attempt < max_retries:
-                sleep(_backoff_sleep(attempt, DEFAULT_BACKOFF_BASE, DEFAULT_BACKOFF_CAP))
-                continue
-            _raise_for_status(exc.code, _parse_body(raw, exc.code, None), None)
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
-            last_exc = exc
+            headers = {k.lower(): v for k, v in exc.headers.items()} if exc.headers else {}
+            body = _parse_body(exc.read(), exc.code, None)
             if attempt < max_retries:
-                sleep(_backoff_sleep(attempt, DEFAULT_BACKOFF_BASE, DEFAULT_BACKOFF_CAP))
-                continue
+                expired = isinstance(body, dict) and body.get("error") == "link_expired"
+                if expired and attempt > 0 and refresh is not None:
+                    link = refresh()
+                    url, link_bytes = link["url"], link.get("bytes")
+                    continue
+                delay = _retry_delay(exc.code, body, headers, attempt, waited)
+                if delay is not None:
+                    waited += delay if exc.code == 429 else 0.0
+                    sleep(delay)
+                    continue
+            _raise_for_status(exc.code, body, None, headers)
+        except NetworkError as exc:
+            if attempt >= max_retries:
+                raise NetworkError(f"{exc} (after {max_retries} retries)") from exc
+            sleep(_backoff_sleep(attempt, DEFAULT_BACKOFF_BASE, DEFAULT_BACKOFF_CAP))
         finally:
             if os.path.exists(part):
                 os.remove(part)
-    raise NetworkError(f"download failed after {max_retries} retries: {last_exc}")
+    raise NetworkError("download failed")
 
 
 def bulk_query(exchange: str | None, year: int | None) -> dict[str, str] | None:
@@ -250,8 +359,6 @@ def bulk_filename(link: Mapping[str, Any], name: str) -> str:
 
 
 def bulk_dest(dest: Any, file: str) -> str:
-    import os
-
     if dest is None:
         return file
     d = str(os.fspath(dest))
@@ -271,3 +378,50 @@ def envelope_data(body: Any) -> list[dict[str, Any]]:
     if not isinstance(data, list):
         raise ServerError(f"response 'data' must be a list, got {type(data).__name__}")
     return data
+
+
+def is_truncated(body: Any) -> bool:
+    meta = body.get("meta") if isinstance(body, dict) else None
+    return isinstance(meta, dict) and meta.get("truncated") is True
+
+
+def list_data(body: Any, method: str, query: Mapping[str, str], advice: str) -> list[Any]:
+    """:func:`envelope_data`, warning when the server cut rows the caller did not ask to cut.
+
+    Silent when the caller is paging (``offset``) or chose a ``limit`` below the maximum.
+    """
+    rows = envelope_data(body)
+    if is_truncated(body) and "offset" not in query and query.get("limit") in (None, "2000"):
+        _warn_truncated(method, len(rows), f"but more match. {advice}")
+    return rows
+
+
+def page_args(limit: int | None, offset: int | None) -> dict[str, str]:
+    args = {"limit": limit, "offset": offset}
+    return {k: str(v) for k, v in args.items() if v is not None}
+
+
+def screener_data(body: Any, limit: int | None, offset: int) -> list[Any]:
+    """The screener has no ``truncated`` flag, so compare with ``meta.total``."""
+    rows = envelope_data(body)
+    total = (body.get("meta") or {}).get("total")
+    if isinstance(total, int) and total > len(rows) and not offset and limit in (None, 500):
+        _warn_truncated("screener", len(rows), f"but {total} match. {SCREENER_ADVICE}")
+    return rows
+
+
+def _warn_truncated(method: str, count: int, detail: str) -> None:
+    # 4 frames up: list_data or screener_data, the client method, its caller
+    warnings.warn(f"{method}() returned {count} rows {detail}", TruncatedWarning, stacklevel=4)
+
+
+PAGE_ADVICE = (
+    "Pass limit=2000 and raise offset by the rows received, until the _envelope "
+    "method's meta['truncated'] is false."
+)
+EVENT_ADVICE = (
+    "Raise limit (max 2000) or split the range with from_ and to; the _envelope "
+    "method has meta['truncated']."
+)
+SPAN_ADVICE = "Raise limit (max 2000); the _envelope method has meta['truncated']."
+SCREENER_ADVICE = "Pass limit (max 500), and offset for the next page."

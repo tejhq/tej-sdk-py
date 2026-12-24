@@ -332,7 +332,7 @@ class Client:
         filters: Mapping[str, float] | None = None,
         sort: str | None = None,
         order: str | None = None,
-        limit: int = 50,
+        limit: int | None = None,
         offset: int = 0,
     ) -> list[ScreenerRow]:
         """Screen the whole market on one trading day. Needs a Retail or Quant key.
@@ -343,7 +343,8 @@ class Client:
         snaps back to the latest trading day on or before it. ``universe``
         (``liquid100``, ``liquid250``, ``liquid500``) restricts to the
         point-in-time membership on that day. Use :meth:`screener_envelope`
-        for ``meta.total`` and the date actually used.
+        for ``meta.total`` and the date actually used. Warns when no ``limit``
+        is given and more than 50 rows match.
         """
         body = self._get(
             "/v1/screener",
@@ -354,11 +355,11 @@ class Client:
                 filters,
                 sort,
                 order,
-                limit,
+                50 if limit is None else limit,
                 offset,
             ),
         )
-        return _http.envelope_data(body)  # type: ignore[return-value]
+        return _http.screener_data(body, limit, offset)
 
     def screener_envelope(
         self,
@@ -535,7 +536,23 @@ class Client:
         q = _shp_query(symbol, isin, quarter_end_only, limit, offset)
         q.update(_range_query(from_, to) or {})
         body = self._get("/v1/shareholding", q or None)
-        return _http.envelope_data(body)  # type: ignore[return-value]
+        return _http.list_data(body, "shareholding", q, _http.PAGE_ADVICE)
+
+    def shareholding_envelope(
+        self,
+        symbol: str | None = None,
+        isin: str | None = None,
+        from_: str | None = None,
+        to: str | None = None,
+        quarter_end_only: bool | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
+    ) -> Envelope:
+        """:meth:`shareholding` with ``meta``: ``count``, ``limit``, ``truncated``."""
+        q = _shp_query(symbol, isin, quarter_end_only, limit, offset)
+        q.update(_range_query(from_, to) or {})
+        body = self._get("/v1/shareholding", q or None)
+        return cast(Envelope, body) if isinstance(body, dict) else Envelope(data=[])
 
     def shareholding_latest(
         self,
@@ -554,7 +571,23 @@ class Client:
         if as_of is not None:
             q["as_of"] = _http.validate_date(as_of, "as_of")
         body = self._get("/v1/shareholding/latest", q or None)
-        return _http.envelope_data(body)  # type: ignore[return-value]
+        return _http.list_data(body, "shareholding_latest", q, _http.PAGE_ADVICE)
+
+    def shareholding_latest_envelope(
+        self,
+        symbol: str | None = None,
+        isin: str | None = None,
+        as_of: str | None = None,
+        quarter_end_only: bool | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
+    ) -> Envelope:
+        """:meth:`shareholding_latest` with ``meta``: ``count``, ``limit``, ``truncated``."""
+        q = _shp_query(symbol, isin, quarter_end_only, limit, offset)
+        if as_of is not None:
+            q["as_of"] = _http.validate_date(as_of, "as_of")
+        body = self._get("/v1/shareholding/latest", q or None)
+        return cast(Envelope, body) if isinstance(body, dict) else Envelope(data=[])
 
     # ---- quarterly results (free key, more on Retail and Quant) --------
 
@@ -604,7 +637,8 @@ class Client:
             limit=limit,
             offset=offset,
         )
-        return _http.envelope_data(env)  # type: ignore[return-value]
+        q = _http.page_args(limit, offset)
+        return _http.list_data(env, "results", q, _http.PAGE_ADVICE)
 
     def results_envelope(
         self,
@@ -652,7 +686,8 @@ class Client:
         env = self.results_latest_envelope(
             symbol, isin=isin, nature=nature, as_of=as_of, limit=limit, offset=offset
         )
-        return _http.envelope_data(env)  # type: ignore[return-value]
+        q = _http.page_args(limit, offset)
+        return _http.list_data(env, "results_latest", q, _http.PAGE_ADVICE)
 
     def results_latest_envelope(
         self,
@@ -697,7 +732,24 @@ class Client:
         """
         q = _deals_query(symbol, date, from_, to, type_, side, client, exclude_prop, limit)
         body = self._get("/v1/deals", q)
-        return _http.envelope_data(body)  # type: ignore[return-value]
+        return _http.list_data(body, "deals", q, _http.EVENT_ADVICE)
+
+    def deals_envelope(
+        self,
+        symbol: str | None = None,
+        date: str | None = None,
+        from_: str | None = None,
+        to: str | None = None,
+        type_: str | None = None,
+        side: str | None = None,
+        client: str | None = None,
+        exclude_prop: bool | None = None,
+        limit: int | None = None,
+    ) -> Envelope:
+        """:meth:`deals` with ``meta``: ``count``, ``limit``, ``truncated``."""
+        q = _deals_query(symbol, date, from_, to, type_, side, client, exclude_prop, limit)
+        body = self._get("/v1/deals", q)
+        return cast(Envelope, body) if isinstance(body, dict) else Envelope(data=[])
 
     def insider_trades(
         self,
@@ -724,7 +776,29 @@ class Client:
         if mode is not None:
             q["mode"] = _event_text(mode, "mode")
         body = self._get("/v1/insider", q or None)
-        return _http.envelope_data(body)  # type: ignore[return-value]
+        return _http.list_data(body, "insider_trades", q, _http.EVENT_ADVICE)
+
+    def insider_trades_envelope(
+        self,
+        symbol: str | None = None,
+        date: str | None = None,
+        from_: str | None = None,
+        to: str | None = None,
+        category: str | None = None,
+        side: str | None = None,
+        mode: str | None = None,
+        limit: int | None = None,
+    ) -> Envelope:
+        """:meth:`insider_trades` with ``meta``: ``count``, ``limit``, ``truncated``."""
+        q = _event_query(symbol, date, from_, to, limit)
+        if category is not None:
+            q["category"] = _event_text(category, "category")
+        if side is not None:
+            q["side"] = _event_side(side)
+        if mode is not None:
+            q["mode"] = _event_text(mode, "mode")
+        body = self._get("/v1/insider", q or None)
+        return cast(Envelope, body) if isinstance(body, dict) else Envelope(data=[])
 
     def sast(
         self,
@@ -738,8 +812,22 @@ class Client:
 
         Same symbol, date and range rules as :meth:`insider_trades`.
         """
-        body = self._get("/v1/sast", _event_query(symbol, date, from_, to, limit) or None)
-        return _http.envelope_data(body)  # type: ignore[return-value]
+        q = _event_query(symbol, date, from_, to, limit)
+        body = self._get("/v1/sast", q or None)
+        return _http.list_data(body, "sast", q, _http.EVENT_ADVICE)
+
+    def sast_envelope(
+        self,
+        symbol: str | None = None,
+        date: str | None = None,
+        from_: str | None = None,
+        to: str | None = None,
+        limit: int | None = None,
+    ) -> Envelope:
+        """:meth:`sast` with ``meta``: ``count``, ``limit``, ``truncated``."""
+        q = _event_query(symbol, date, from_, to, limit)
+        body = self._get("/v1/sast", q or None)
+        return cast(Envelope, body) if isinstance(body, dict) else Envelope(data=[])
 
     def pledges(
         self,
@@ -753,8 +841,22 @@ class Client:
 
         Same symbol, date and range rules as :meth:`insider_trades`.
         """
-        body = self._get("/v1/pledges", _event_query(symbol, date, from_, to, limit) or None)
-        return _http.envelope_data(body)  # type: ignore[return-value]
+        q = _event_query(symbol, date, from_, to, limit)
+        body = self._get("/v1/pledges", q or None)
+        return _http.list_data(body, "pledges", q, _http.EVENT_ADVICE)
+
+    def pledges_envelope(
+        self,
+        symbol: str | None = None,
+        date: str | None = None,
+        from_: str | None = None,
+        to: str | None = None,
+        limit: int | None = None,
+    ) -> Envelope:
+        """:meth:`pledges` with ``meta``: ``count``, ``limit``, ``truncated``."""
+        q = _event_query(symbol, date, from_, to, limit)
+        body = self._get("/v1/pledges", q or None)
+        return cast(Envelope, body) if isinstance(body, dict) else Envelope(data=[])
 
     # ---- index membership (Retail and Quant) -------------------------
 
@@ -787,7 +889,21 @@ class Client:
         if limit is not None:
             q["limit"] = _event_limit(limit)
         body = self._get(f"/v1/index/{_index_name(name)}/changes", q or None)
-        return _http.envelope_data(body)  # type: ignore[return-value]
+        return _http.list_data(body, "index_changes", q, _http.EVENT_ADVICE)
+
+    def index_changes_envelope(
+        self,
+        name: str,
+        from_: str | None = None,
+        to: str | None = None,
+        limit: int | None = None,
+    ) -> Envelope:
+        """:meth:`index_changes` with ``meta``: ``count``, ``limit``, ``truncated``."""
+        q = _range_query(from_, to) or {}
+        if limit is not None:
+            q["limit"] = _event_limit(limit)
+        body = self._get(f"/v1/index/{_index_name(name)}/changes", q or None)
+        return cast(Envelope, body) if isinstance(body, dict) else Envelope(data=[])
 
     def index_membership(
         self,
@@ -799,8 +915,20 @@ class Client:
 
         Pass ``symbol`` (current or former) or ``isin``, not both.
         """
-        body = self._get("/v1/index/membership", _index_membership_query(symbol, isin, limit))
-        return _http.envelope_data(body)  # type: ignore[return-value]
+        q = _index_membership_query(symbol, isin, limit)
+        body = self._get("/v1/index/membership", q)
+        return _http.list_data(body, "index_membership", q, _http.SPAN_ADVICE)
+
+    def index_membership_envelope(
+        self,
+        symbol: str | None = None,
+        isin: str | None = None,
+        limit: int | None = None,
+    ) -> Envelope:
+        """:meth:`index_membership` with ``meta``: ``count``, ``limit``, ``truncated``."""
+        q = _index_membership_query(symbol, isin, limit)
+        body = self._get("/v1/index/membership", q)
+        return cast(Envelope, body) if isinstance(body, dict) else Envelope(data=[])
 
     # ---- envelope variants (with meta) ---------------------------------
 
@@ -832,12 +960,19 @@ class Client:
 
         ``dest`` is a file path or a directory (existing, or ending in ``/``).
         The default name is ``<dataset>_<file>``, e.g. ``prices_adjusted_nse_2025.parquet``,
-        in the current directory. Writes to ``<dest>.part`` and renames when done.
+        in the current directory. Writes to a ``.part`` file beside it and renames only
+        when every byte arrived, so an existing file survives a failed download.
+        A retry asks for a new link, one more call, if the old one expired.
         """
         link = self.bulk_link(name, exchange, year)
         path = _http.bulk_dest(dest, _http.bulk_filename(link, name))
         _http.download_file(
-            link["url"], path, timeout=max(self.timeout, 300.0), max_retries=self.max_retries
+            link["url"],
+            path,
+            timeout=max(self.timeout, 300.0),
+            max_retries=self.max_retries,
+            link_bytes=link.get("bytes"),
+            refresh=lambda: self.bulk_link(name, exchange, year),
         )
         return Path(path)
 

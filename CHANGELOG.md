@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.1
+
+- Fixed: `download()` saved a file that was cut short as if it were complete. It now checks the byte count, retries, raises `NetworkError` if the file is still incomplete, and leaves a file already at that path untouched. A retry gets a new link when the old one has expired.
+- Fixed: a 429 now waits for the server's `Retry-After`, at most 60 seconds per request, within `max_retries`. When the daily quota is used up `RateLimitError` is raised at once with the server's message. `RateLimitError.retry_after` is new.
+- List methods and `screener()` now issue `TruncatedWarning` when more rows match than were returned. No warning when you pass a smaller `limit` or an `offset`.
+- `shareholding_envelope()`, `shareholding_latest_envelope()`, `deals_envelope()`, `insider_trades_envelope()`, `sast_envelope()`, `pledges_envelope()`, `index_changes_envelope()` and `index_membership_envelope()` on both clients, with `meta["truncated"]`.
+
 ## 0.11.0
 
 - NSE quarterly results: `results()`, `results_envelope()`, `results_latest()` and `results_latest_envelope()` on both clients. The envelope methods return `meta`, so you can page on `truncated` and see `clipped` and `hint`. A Free key gets the latest reported period of one company, Retail the last 4 period ends and the whole market's latest, Quant full history, `as_of` and `revisions=True`. Values are as filed; `flags` marks suspicious ones.
