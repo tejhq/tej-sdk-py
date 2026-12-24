@@ -201,6 +201,61 @@ class Shareholding(TypedDict):
     source: str
 
 
+class QuarterlyResult(TypedDict):
+    """One period of one NSE results filing.
+
+    Values are as filed and nothing is corrected; ``flags`` marks suspicious
+    ones. Any number can be ``None``. Amounts are full rupees, EPS and face
+    value rupees per share, ratios fractions (0.0111 is 1.11%).
+    ``broadcast_at`` (IST) is the point-in-time date.
+    ``pat_attributable_to_owners`` is ``None`` when ``flags`` has
+    ``owners_pat_zero``.
+    """
+
+    isin: str
+    isin_reported: str | None
+    symbol: str
+    company: str | None
+    nature: Literal["consolidated", "standalone"]
+    format: Literal["indas", "bank", "nbfc", "nonindas"]
+    period_start: str | None
+    period_end: str
+    period_months: int | None
+    is_reporting_period: bool
+    audited: bool | None
+    broadcast_at: str | None
+    is_revision: bool
+    revenue_from_operations: float | None
+    other_income: float | None
+    total_income: float | None
+    total_expenses: float | None
+    finance_costs: float | None
+    depreciation: float | None
+    exceptional_items: float | None
+    profit_before_tax: float | None
+    tax_expense: float | None
+    profit_after_tax: float | None
+    pat_attributable_to_owners: float | None
+    basic_eps: float | None
+    diluted_eps: float | None
+    paid_up_equity_capital: float | None
+    face_value: float | None
+    interest_earned: float | None
+    interest_expended: float | None
+    operating_profit_before_provisions: float | None
+    provisions: float | None
+    impairment_on_financial_instruments: float | None
+    gross_npa: float | None
+    net_npa: float | None
+    gross_npa_ratio: float | None
+    net_npa_ratio: float | None
+    cet1_ratio: float | None
+    additional_tier1_ratio: float | None
+    return_on_assets: float | None
+    flags: list[str]
+    xbrl_url: str | None
+
+
 class Deal(TypedDict):
     """One NSE bulk or block deal. ``is_prop`` marks known prop and HFT clients."""
 

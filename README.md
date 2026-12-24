@@ -117,10 +117,10 @@ c.symbols("nse", symbol="HDFCBANK")
 c.me()
 ```
 
-## Retail and Pro endpoints
+## Retail and Quant endpoints
 
 ```python
-c = Client(api_key="tej_live_...")   # a key on the Retail or Pro tier
+c = Client(api_key="tej_live_...")   # a key on the Retail or Quant tier
 
 # Derived metrics per day: returns, 52w high/low, average volume and turnover
 m = c.metrics("RELIANCE", "nse", "2026-01-01")
@@ -148,12 +148,12 @@ env = c.screener_envelope(date="2019-03-15", universe="liquid100")
 env["meta"]["date"], env["meta"]["total"]   # day actually used, matches before paging
 ```
 
-## F&O (Retail and Pro)
+## F&O (Retail and Quant)
 
 NSE futures and options, end of day, one row per contract per day since 2010.
 
 ```python
-c = Client(api_key="tej_live_...")   # Retail or Pro
+c = Client(api_key="tej_live_...")   # Retail or Quant
 
 # Option chain: latest day and nearest expiry by default
 env = c.fo_chain_envelope("NIFTY")
@@ -177,7 +177,7 @@ c.fo_stats("RELIANCE", "2026-01-01", expiry="2026-11-24")
 rows = c.fo_stats("NIFTY", "2010-01-01")
 ```
 
-## Unusual activity (Retail and Pro)
+## Unusual activity (Retail and Quant)
 
 NSE stocks far outside their own previous 60 sessions on a day: volume, move, gap, delivery, fut_oi, high_52w, low_52w. Facts about the day, not forecasts.
 
@@ -191,7 +191,7 @@ c.unusual("2026-11-09", signal="fut_oi")
 c.unusual_history("DIVISLAB", "2015-01-01")   # one stock's unusual days
 ```
 
-## Shareholding (Retail and Pro)
+## Shareholding (Retail and Quant)
 
 NSE shareholding pattern summaries per quarter since December 2015: promoter, public, DR and employee trust percent. Use `submitted_on` as the point-in-time date, not `period_end`.
 
@@ -204,12 +204,52 @@ c.shareholding(from_="2026-04-01", to="2026-06-30", quarter_end_only=True)   # e
 c.shareholding_latest(symbol="INFY", as_of="2026-10-01")   # newest filed by that date
 ```
 
-## Disclosures (Retail and Pro)
+## Quarterly results
+
+Quarterly and half-yearly results filed with NSE, consolidated and standalone. Works with a free key; paid plans go deeper:
+
+| | Free | Retail (₹599 a month) | Quant (₹1,499 a month) |
+| --- | --- | --- | --- |
+| `results()` | latest reported period | last 4 period ends | full history |
+| `as_of=`, `revisions=True` | no | no | yes |
+| `results_latest()` for the whole market | no | yes | yes, with `as_of=` |
+
+Retail and Quant are for personal use.
+
+```python
+c = Client(api_key="tej_live_...")
+
+for r in c.results("INFY", nature="consolidated"):
+    print(r["period_end"], r["revenue_from_operations"], r["profit_after_tax"], r["basic_eps"], r["flags"])
+
+env = c.results_envelope("INFY")
+env["meta"]["history"]                 # "latest", "last_4" or "full"
+if env["meta"].get("clipped"):         # older rows exist outside your plan
+    print(env["meta"]["hint"], env["meta"]["upgrade_url"])
+
+c.results_latest("INFY")               # newest period, one row per nature
+
+# Whole market, Retail or Quant: page until truncated is false
+rows, offset = [], 0
+while True:
+    env = c.results_latest_envelope(limit=2000, offset=offset)
+    rows += env["data"]
+    offset += len(env["data"])
+    if not env["data"] or not env["meta"].get("truncated"):
+        break
+
+c.results("INFY", as_of="2026-01-31")  # as known that day, Quant
+c.results("INFY", revisions=True)      # every filed version, Quant
+```
+
+Values are as filed. `flags` lists what looks suspicious in a row, such as `scale_suspect` or `eps_mismatch`, and nothing is corrected. Any number can be `None`. Amounts are full rupees, EPS and face value rupees per share, ratios fractions. Banks report `interest_earned` instead of `revenue_from_operations`. Use `broadcast_at` as the point-in-time date, not `period_end`. `period="ytd"` or `"all"` adds year-to-date rows.
+
+## Disclosures (Retail and Quant)
 
 NSE bulk and block deals since 2010, SEBI PIT insider trades and SAST Reg 29 disclosures since December 2015, promoter pledges since 2014. Newest first, `limit` 1 to 2000 (default 500).
 
 ```python
-c = Client(api_key="tej_live_...")   # Retail or Pro
+c = Client(api_key="tej_live_...")   # Retail or Quant
 
 c.insider_trades("TCS", from_="2026-01-01", to="2026-12-31", category="Promoter")
 c.deals(from_="2026-12-08", to="2026-12-12", type_="block", exclude_prop=True)
@@ -220,7 +260,7 @@ c.pledges(date="2026-12-01")                    # every stock, one day
 
 Without `symbol`, deals allow up to 366 days and insider, SAST and pledges up to 31 days (default the last 7).
 
-## Index membership (Retail and Pro)
+## Index membership (Retail and Quant)
 
 Point-in-time members of 19 NSE indices, rebuilt from NSE Indices press releases and constituent files.
 
@@ -232,12 +272,12 @@ c.index_changes("NIFTY 50", from_="2024-01-01") # inclusions ("in") and exclusio
 c.index_membership("RELIANCE")                  # every index it was in, and when
 ```
 
-## Bulk parquet downloads (Retail and Pro)
+## Bulk parquet downloads (Retail and Quant)
 
-Whole parquet files up to the latest session: prices, adjusted prices, delivery, metrics, corporate actions, symbol history, universe, F&O, Greeks, F&O stats, deals, insider trades, SAST, pledges, index membership and unusual activity. Each link request is one call.
+Whole parquet files up to the latest session: prices, adjusted prices, delivery, metrics, corporate actions, symbol history, universe, F&O, Greeks, F&O stats, deals, insider trades, SAST, pledges, index membership and unusual activity. Quarterly results (`results`) need Quant. Each link request is one call.
 
 ```python
-c = Client(api_key="tej_live_...")   # Retail or Pro
+c = Client(api_key="tej_live_...")   # Retail or Quant
 c.bulk_datasets()                     # names, exchanges, first years
 c.download("prices_adjusted", year=2025)            # saves ./prices_adjusted_nse_2025.parquet
 c.download("prices_history", "data/")               # every year in one file, sorted by symbol
@@ -273,6 +313,10 @@ df = pd.read_parquet(c.bulk_link("delivery", year=2026)["url"])   # link works 1
 | `c.unusual_history(symbol, from_=None, to=None, signal=None, exchange="nse")` | `GET /v1/unusual/{exchange}/{symbol}` | retail | `list[UnusualRow]` |
 | `c.shareholding(symbol=None, isin=None, from_=None, to=None, quarter_end_only=None, limit=None, offset=None)` | `GET /v1/shareholding` | retail | `list[Shareholding]` |
 | `c.shareholding_latest(symbol=None, isin=None, as_of=None, quarter_end_only=None, limit=None, offset=None)` | `GET /v1/shareholding/latest` | retail | `list[Shareholding]` |
+| `c.results(symbol=None, *, isin=None, nature=None, period=None, from_=None, to=None, as_of=None, revisions=False, limit=None, offset=None)` | `GET /v1/results` | free key, more on retail and quant | `list[QuarterlyResult]` |
+| `c.results_envelope(...)` | same, with `meta["history"]` and `meta["clipped"]` | free key, more on retail and quant | `Envelope` |
+| `c.results_latest(symbol=None, *, isin=None, nature=None, as_of=None, limit=None, offset=None)` | `GET /v1/results/latest` | free key for one company, retail for all | `list[QuarterlyResult]` |
+| `c.results_latest_envelope(...)` | same, with `meta["truncated"]` and `meta["clipped"]` | free key for one company, retail for all | `Envelope` |
 | `c.deals(symbol=None, date=None, from_=None, to=None, type_=None, side=None, client=None, exclude_prop=None, limit=None)` | `GET /v1/deals` | retail | `list[Deal]` |
 | `c.insider_trades(symbol=None, date=None, from_=None, to=None, category=None, side=None, mode=None, limit=None)` | `GET /v1/insider` | retail | `list[InsiderTrade]` |
 | `c.sast(symbol=None, date=None, from_=None, to=None, limit=None)` | `GET /v1/sast` | retail | `list[SASTDisclosure]` |
@@ -316,18 +360,18 @@ All errors inherit from `tej.TejError`. The specific subclass tells you what hap
 | `BadRequestError` | HTTP 400, bad path or query parameter (also raised locally on invalid args before the request goes out, as a plain `ValueError`) |
 | `AuthError` | HTTP 401, `key_required` when no key was sent to a gated endpoint, `invalid_key` when the key is malformed, unknown, or revoked |
 | `NotFoundError` | HTTP 404 |
-| `ProRequiredError` | HTTP 402, the key's tier is too low for this endpoint (`/v1/metrics`, `/v1/universe`, `/v1/batch`, `/v1/resolve`, `/v1/screener` need Retail or Pro) |
+| `PlanRequiredError` | HTTP 402, the key's plan is too low for this endpoint or option; Retail or Quant is needed. `ProRequiredError` is a deprecated alias |
 | `RateLimitError` | HTTP 429 |
 | `ServerError` | HTTP 5xx |
 | `NetworkError` | DNS, connection, TLS, or timeout failure |
 | `TejError` | Anything else |
 
 ```python
-from tej import Client, ProRequiredError
+from tej import Client, PlanRequiredError
 
 try:
-    Client().ohlcv("RELIANCE", "nse")
-except ProRequiredError as e:
+    Client(api_key="tej_live_...").results_latest()   # whole market, not on a free key
+except PlanRequiredError as e:
     print(e.error_code)  # 'pro_required'
     print(e.request_id)  # tej-api request id from response headers
 ```
@@ -342,15 +386,16 @@ except ProRequiredError as e:
 - **BSE bhavcopy + corp actions**: 2024-07-08 to today (the SEBI CMTS cutover), ~530 days, ~1.2M rows
 - **NSE delivery %**: 2010-01-04 to today, from the security-wise delivery position (MTO) file (free key)
 - **BSE delivery %**: 2024-07-08 to today, from the gross deliverables file (SCBSEALL) (free key)
-- **NSE F&O end of day**: 2010 to today, futures and options (Retail and Pro)
-- **NSE shareholding pattern summary**: December 2015 to today, per quarter (Retail and Pro)
+- **NSE F&O end of day**: 2010 to today, futures and options (Retail and Quant)
+- **NSE shareholding pattern summary**: December 2015 to today, per quarter (Retail and Quant)
+- **NSE quarterly results**: as filed, every version kept (free key for the latest period, full history on Quant)
 - **Cron refresh**: weekdays 18:30 IST, 21:30 IST retry
 
 Keyless endpoints are served at the Cloudflare edge from pre-rendered JSON, so most requests return in well under a second and repeat requests are cache hits. OHLCV, snapshot, actions and status are limited to 5 requests per 10 seconds per IP, with or without a key. Without a key, the first three also share 500 calls a day per IP; the SDK retries 429s with backoff. Keyed requests bypass the edge cache and carry `X-RateLimit-Limit-Day` and `X-RateLimit-Remaining-Day` headers: 1,000 a day and 300 a minute on a free key.
 
 ## License
 
-MIT. Use it, fork it, ship products on top of it.
+The SDK code is MIT: use it, fork it, ship it. The licence covers this code only, not the data the API returns. Data use is covered by the [data terms](https://tejhq.dev/data-terms).
 
 ## Links
 

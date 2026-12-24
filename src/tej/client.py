@@ -37,6 +37,7 @@ from .models import (
     InsiderTrade,
     MetricsRow,
     PledgeEvent,
+    QuarterlyResult,
     ResolveHit,
     SASTDisclosure,
     ScreenerRow,
@@ -236,7 +237,7 @@ class Client:
         body = self._get("/v1/me")
         return body if isinstance(body, dict) else {}
 
-    # ---- pro tier ------------------------------------------------------
+    # ---- retail tier ---------------------------------------------------
 
     def metrics(
         self,
@@ -245,7 +246,7 @@ class Client:
         from_: str | None = None,
         to: str | None = None,
     ) -> list[MetricsRow]:
-        """Per-day derived metrics on adjusted close. Needs a Retail or Pro key.
+        """Per-day derived metrics on adjusted close. Needs a Retail or Quant key.
 
         Returns at 1/5/21/63/126/252 days and YTD, 52-week high and low with
         distance, average volume and turnover. Rolling fields are ``None``
@@ -262,7 +263,7 @@ class Client:
         exchange: str = "nse",
         as_of: str | None = None,
     ) -> list[UniverseMember]:
-        """Point-in-time liquidity universe. Needs a Retail or Pro key.
+        """Point-in-time liquidity universe. Needs a Retail or Quant key.
 
         ``name`` is ``liquid100``, ``liquid250`` or ``liquid500``: the top N
         by trailing 63-day turnover at the latest monthly rebalance on or
@@ -285,7 +286,7 @@ class Client:
         from_: str | None = None,
         to: str | None = None,
     ) -> dict[str, list[OHLCV]]:
-        """OHLCV for up to 50 symbols in one request. Needs a Retail or Pro key.
+        """OHLCV for up to 50 symbols in one request. Needs a Retail or Quant key.
 
         Returns a dict keyed by symbol; unknown symbols map to ``[]``.
         """
@@ -307,7 +308,7 @@ class Client:
         exchange: str = "both",
         limit: int = 5,
     ) -> list[ResolveHit]:
-        """Resolve free text to symbols. Needs a Retail or Pro key.
+        """Resolve free text to symbols. Needs a Retail or Quant key.
 
         ``"Reliance Industries"``, ``"tata mot"``, ``"infosis"`` or a former
         ticker like ``"ZOMATO"`` all resolve. Best match first, with
@@ -334,7 +335,7 @@ class Client:
         limit: int = 50,
         offset: int = 0,
     ) -> list[ScreenerRow]:
-        """Screen the whole market on one trading day. Needs a Retail or Pro key.
+        """Screen the whole market on one trading day. Needs a Retail or Quant key.
 
         ``filters`` maps ``"<column>.<op>"`` to a number, e.g.
         ``{"ret_21d.gt": 0.05, "pct_off_52w_high.gte": -0.05}``, with op
@@ -387,7 +388,7 @@ class Client:
         )
         return cast(Envelope, body) if isinstance(body, dict) else Envelope(data=[])
 
-    # ---- F&O (Retail and Pro) ----------------------------------------
+    # ---- F&O (Retail and Quant) --------------------------------------
 
     def fo_chain(
         self,
@@ -395,7 +396,7 @@ class Client:
         date: str | None = None,
         expiry: str | None = None,
     ) -> list[FORow]:
-        """NSE option chain for one expiry on one day. Needs a Retail or Pro key.
+        """NSE option chain for one expiry on one day. Needs a Retail or Quant key.
 
         Defaults to the latest F&O day on or before ``date`` and the nearest
         option expiry. Use :meth:`fo_chain_envelope` for the resolved date,
@@ -416,7 +417,7 @@ class Client:
         return cast(Envelope, body) if isinstance(body, dict) else Envelope(data=[])
 
     def fo_expiries(self, symbol: str, date: str | None = None) -> list[FOExpiry]:
-        """Expiries traded for ``symbol`` on a day, per instrument. Retail or Pro."""
+        """Expiries traded for ``symbol`` on a day, per instrument. Retail or Quant."""
         sym = _http.normalize_symbol(symbol)
         body = self._get(f"/v1/fo/expiries/{sym}", _fo_day_query(date, None))
         return _http.envelope_data(body)  # type: ignore[return-value]
@@ -427,7 +428,7 @@ class Client:
         from_: str | None = None,
         to: str | None = None,
     ) -> list[FORow]:
-        """Every futures expiry of ``symbol`` per day. Retail or Pro.
+        """Every futures expiry of ``symbol`` per day. Retail or Quant.
 
         Same range semantics as :meth:`ohlcv`.
         """
@@ -444,7 +445,7 @@ class Client:
         from_: str | None = None,
         to: str | None = None,
     ) -> list[FORow]:
-        """One contract's daily history. Retail or Pro.
+        """One contract's daily history. Retail or Quant.
 
         With ``strike`` and ``option_type`` (CE or PE) it is that option;
         without both, the future for ``expiry``. ``to`` defaults to the
@@ -463,7 +464,7 @@ class Client:
         to: str | None = None,
         expiry: str | None = None,
     ) -> list[FOStatsRow]:
-        """Daily F&O stats per expiry: PCR, max pain, buildup, basis, rollover. Retail or Pro.
+        """Daily F&O stats per expiry: PCR, max pain, buildup, basis, rollover. Retail or Quant.
 
         Same range semantics as :meth:`ohlcv`. Pass ``expiry`` for one expiry.
         """
@@ -471,7 +472,7 @@ class Client:
         body = self._get(f"/v1/fo/stats/{sym}", _fo_stats_query(from_, to, expiry))
         return _http.envelope_data(body)  # type: ignore[return-value]
 
-    # ---- unusual activity (Retail and Pro) ---------------------------
+    # ---- unusual activity (Retail and Quant) -------------------------
 
     def unusual(
         self,
@@ -479,7 +480,7 @@ class Client:
         signal: str | None = None,
         exchange: str = "nse",
     ) -> list[UnusualRow]:
-        """Stocks far outside their own normal on one day, strongest first. Retail or Pro.
+        """Stocks far outside their own normal on one day, strongest first. Retail or Quant.
 
         ``date`` defaults to the latest day. ``signal`` is one of volume, move,
         gap, delivery, fut_oi, high_52w, low_52w. Use :meth:`unusual_envelope`
@@ -507,13 +508,13 @@ class Client:
         signal: str | None = None,
         exchange: str = "nse",
     ) -> list[UnusualRow]:
-        """One stock's unusual days over a range, back to 2010. Retail or Pro."""
+        """One stock's unusual days over a range, back to 2010. Retail or Quant."""
         ex = _unusual_exchange(exchange)
         sym = _http.normalize_symbol(symbol)
         body = self._get(f"/v1/unusual/{ex}/{sym}", _unusual_range_query(from_, to, signal))
         return _http.envelope_data(body)  # type: ignore[return-value]
 
-    # ---- shareholding (Retail and Pro) -------------------------------
+    # ---- shareholding (Retail and Quant) -----------------------------
 
     def shareholding(
         self,
@@ -525,7 +526,7 @@ class Client:
         limit: int | None = None,
         offset: int | None = None,
     ) -> list[Shareholding]:
-        """NSE shareholding pattern summaries since December 2015. Retail or Pro.
+        """NSE shareholding pattern summaries since December 2015. Retail or Quant.
 
         ``from_`` and ``to`` match ``period_end``. With ``symbol`` or ``isin``
         the default is all history; without, at most 184 days, default the
@@ -545,7 +546,7 @@ class Client:
         limit: int | None = None,
         offset: int | None = None,
     ) -> list[Shareholding]:
-        """Newest shareholding period per symbol. Retail or Pro.
+        """Newest shareholding period per symbol. Retail or Quant.
 
         ``as_of`` keeps only filings submitted on or before it.
         """
@@ -555,7 +556,124 @@ class Client:
         body = self._get("/v1/shareholding/latest", q or None)
         return _http.envelope_data(body)  # type: ignore[return-value]
 
-    # ---- disclosures (Retail and Pro) --------------------------------
+    # ---- quarterly results (free key, more on Retail and Quant) --------
+
+    def results(
+        self,
+        symbol: str | None = None,
+        *,
+        isin: str | None = None,
+        nature: str | None = None,
+        period: str | None = None,
+        from_: str | None = None,
+        to: str | None = None,
+        as_of: str | None = None,
+        revisions: bool = False,
+        limit: int | None = None,
+        offset: int | None = None,
+    ) -> list[QuarterlyResult]:
+        """Results one company filed with NSE, newest period first. Needs a free API key.
+
+        A Free key gets the latest reported period per nature, Retail the last
+        4 period ends, Quant everything. ``as_of`` and ``revisions=True`` need
+        Quant. Use :meth:`results_envelope` to see whether the plan cut rows.
+
+        Values are as filed; ``flags`` marks suspicious ones, nothing is corrected.
+
+        Args:
+            symbol: NSE symbol. Pass this or ``isin``, exactly one.
+            isin: 12-character ISIN.
+            nature: ``"consolidated"`` or ``"standalone"``. Default both.
+            period: ``"reporting"`` (server default), ``"ytd"`` or ``"all"``.
+            from_: Inclusive start on ``period_end``, ``YYYY-MM-DD``.
+            to: Inclusive end on ``period_end``, ``YYYY-MM-DD``.
+            as_of: Only versions broadcast on or before this IST day.
+            revisions: Every filed version, not only the newest per period.
+            limit: 1 to 2000.
+            offset: 0 to 100000.
+        """
+        env = self.results_envelope(
+            symbol,
+            isin=isin,
+            nature=nature,
+            period=period,
+            from_=from_,
+            to=to,
+            as_of=as_of,
+            revisions=revisions,
+            limit=limit,
+            offset=offset,
+        )
+        return _http.envelope_data(env)  # type: ignore[return-value]
+
+    def results_envelope(
+        self,
+        symbol: str | None = None,
+        *,
+        isin: str | None = None,
+        nature: str | None = None,
+        period: str | None = None,
+        from_: str | None = None,
+        to: str | None = None,
+        as_of: str | None = None,
+        revisions: bool = False,
+        limit: int | None = None,
+        offset: int | None = None,
+    ) -> Envelope:
+        """:meth:`results` with ``meta``: ``count``, ``truncated``, ``plan``, ``history``.
+
+        ``history`` is ``latest`` (Free), ``last_4`` (Retail) or ``full``
+        (Quant). When older rows exist outside the plan, ``clipped`` is true
+        and ``hint`` and ``upgrade_url`` are set.
+        """
+        q = _results_query(symbol, isin, nature, as_of, limit, offset)
+        q.update(_results_history_query(symbol, isin, period, from_, to, revisions))
+        body = self._get("/v1/results", q)
+        return cast(Envelope, body) if isinstance(body, dict) else Envelope(data=[])
+
+    def results_latest(
+        self,
+        symbol: str | None = None,
+        *,
+        isin: str | None = None,
+        nature: str | None = None,
+        as_of: str | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
+    ) -> list[QuarterlyResult]:
+        """Newest reporting period per company and nature, by symbol. Needs a free API key.
+
+        A Free key must pass ``symbol`` or ``isin``. Without either it covers
+        the whole market, on Retail or Quant. ``as_of`` needs Quant and keeps
+        only versions broadcast on or before that IST day.
+
+        Values are as filed; ``flags`` marks suspicious ones, nothing is corrected.
+        """
+        env = self.results_latest_envelope(
+            symbol, isin=isin, nature=nature, as_of=as_of, limit=limit, offset=offset
+        )
+        return _http.envelope_data(env)  # type: ignore[return-value]
+
+    def results_latest_envelope(
+        self,
+        symbol: str | None = None,
+        *,
+        isin: str | None = None,
+        nature: str | None = None,
+        as_of: str | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
+    ) -> Envelope:
+        """:meth:`results_latest` with ``meta``, same keys as :meth:`results_envelope`.
+
+        To page the whole market, raise ``offset`` by the rows received while
+        ``meta["truncated"]`` is true.
+        """
+        q = _results_query(symbol, isin, nature, as_of, limit, offset)
+        body = self._get("/v1/results/latest", q or None)
+        return cast(Envelope, body) if isinstance(body, dict) else Envelope(data=[])
+
+    # ---- disclosures (Retail and Quant) ------------------------------
 
     def deals(
         self,
@@ -569,7 +687,7 @@ class Client:
         exclude_prop: bool | None = None,
         limit: int | None = None,
     ) -> list[Deal]:
-        """NSE bulk and block deals since 2010, newest first. Retail or Pro.
+        """NSE bulk and block deals since 2010, newest first. Retail or Quant.
 
         Pass ``symbol``, or ``date``, or ``from_`` and ``to``. Without ``symbol``
         the range is at most 366 days; with only ``symbol`` the last 90 days.
@@ -592,7 +710,7 @@ class Client:
         mode: str | None = None,
         limit: int | None = None,
     ) -> list[InsiderTrade]:
-        """SEBI PIT Reg 7 insider trades on NSE since December 2015, newest first. Retail or Pro.
+        """SEBI PIT Reg 7 insider trades on NSE since December 2015, newest first. Retail or Quant.
 
         Dates match ``broadcast_at`` (IST). With ``symbol`` any range, default the
         last 90 days; without, at most 31 days, default the last 7. ``category``
@@ -616,7 +734,7 @@ class Client:
         to: str | None = None,
         limit: int | None = None,
     ) -> list[SASTDisclosure]:
-        """SAST Reg 29 acquisition and sale disclosures since December 2015. Retail or Pro.
+        """SAST Reg 29 acquisition and sale disclosures since December 2015. Retail or Quant.
 
         Same symbol, date and range rules as :meth:`insider_trades`.
         """
@@ -631,22 +749,22 @@ class Client:
         to: str | None = None,
         limit: int | None = None,
     ) -> list[PledgeEvent]:
-        """SAST Reg 31 promoter pledge events since 2014: create, release, invoke. Retail or Pro.
+        """SAST Reg 31 promoter pledge events since 2014: create, release, invoke. Retail or Quant.
 
         Same symbol, date and range rules as :meth:`insider_trades`.
         """
         body = self._get("/v1/pledges", _event_query(symbol, date, from_, to, limit) or None)
         return _http.envelope_data(body)  # type: ignore[return-value]
 
-    # ---- index membership (Retail and Pro) ---------------------------
+    # ---- index membership (Retail and Quant) -------------------------
 
     def indices(self) -> list[IndexSummary]:
-        """NSE indices with size today, first date of history and validation. Retail or Pro."""
+        """NSE indices with size today, first date of history and validation. Retail or Quant."""
         body = self._get("/v1/index")
         return _http.envelope_data(body)  # type: ignore[return-value]
 
     def index_members(self, name: str, date: str | None = None) -> list[IndexMember]:
-        """Members of one index on ``date`` (default today). Retail or Pro.
+        """Members of one index on ``date`` (default today). Retail or Quant.
 
         ``name`` in any case or slug form: ``"NIFTY 50"``, ``"nifty50"``, ``"BANKNIFTY"``.
         """
@@ -661,7 +779,7 @@ class Client:
         to: str | None = None,
         limit: int | None = None,
     ) -> list[IndexChange]:
-        """Inclusions and exclusions of one index, newest first. Retail or Pro.
+        """Inclusions and exclusions of one index, newest first. Retail or Quant.
 
         ``to`` defaults to today and ``from_`` to 365 days before it.
         """
@@ -677,7 +795,7 @@ class Client:
         isin: str | None = None,
         limit: int | None = None,
     ) -> list[IndexSpan]:
-        """Every index a stock was in, and when. Retail or Pro.
+        """Every index a stock was in, and when. Retail or Quant.
 
         Pass ``symbol`` (current or former) or ``isin``, not both.
         """
@@ -686,16 +804,16 @@ class Client:
 
     # ---- envelope variants (with meta) ---------------------------------
 
-    # ---- bulk parquet downloads (Retail and Pro) ----------------------
+    # ---- bulk parquet downloads (Retail and Quant) --------------------
 
     def bulk_datasets(self) -> list[BulkDataset]:
-        """Datasets you can download whole, with exchanges and first years. Retail or Pro."""
+        """Datasets you can download whole, with exchanges and first years. Retail or Quant."""
         return _http.envelope_data(self._get("/v1/bulk"))  # type: ignore[return-value]
 
     def bulk_link(
         self, name: str, exchange: str | None = None, year: int | None = None
     ) -> BulkLink:
-        """A 15-minute link to one whole parquet file, up to the latest session. Retail or Pro.
+        """A 15-minute link to one whole parquet file, up to the latest session. Retail or Quant.
 
         Sets split by year need ``year``. ``exchange`` defaults to nse. The link
         needs no key, so ``pandas.read_parquet(link["url"])`` works. One call.
@@ -710,7 +828,7 @@ class Client:
         exchange: str | None = None,
         year: int | None = None,
     ) -> Path:
-        """Download one whole parquet file and return its path. Retail or Pro.
+        """Download one whole parquet file and return its path. Retail or Quant.
 
         ``dest`` is a file path or a directory (existing, or ending in ``/``).
         The default name is ``<dataset>_<file>``, e.g. ``prices_adjusted_nse_2025.parquet``,
@@ -821,6 +939,18 @@ def _unusual_range_query(
     return _unusual_signal(signal, _range_query(from_, to) or {})
 
 
+def _add_page(q: dict[str, str], limit: int | None, offset: int | None) -> dict[str, str]:
+    if limit is not None:
+        if not 1 <= limit <= 2000:
+            raise ValueError("limit must be 1 to 2000")
+        q["limit"] = str(limit)
+    if offset is not None:
+        if not 0 <= offset <= 100000:
+            raise ValueError("offset must be 0 to 100000")
+        q["offset"] = str(offset)
+    return q
+
+
 def _shp_query(
     symbol: str | None,
     isin: str | None,
@@ -837,15 +967,7 @@ def _shp_query(
         q["isin"] = isin.strip().upper()
     if quarter_end_only is not None:
         q["quarter_end_only"] = "true" if quarter_end_only else "false"
-    if limit is not None:
-        if not 1 <= limit <= 2000:
-            raise ValueError("limit must be 1 to 2000")
-        q["limit"] = str(limit)
-    if offset is not None:
-        if not 0 <= offset <= 100000:
-            raise ValueError("offset must be 0 to 100000")
-        q["offset"] = str(offset)
-    return q
+    return _add_page(q, limit, offset)
 
 
 _EVENT_TEXT_RE = re.compile(r"^[A-Za-z0-9 .,&()'/-]{1,60}$")
@@ -920,6 +1042,55 @@ def _deals_query(
         q["client"] = c
     if exclude_prop is not None:
         q["exclude_prop"] = "true" if exclude_prop else "false"
+    return q
+
+
+def _results_query(
+    symbol: str | None,
+    isin: str | None,
+    nature: str | None,
+    as_of: str | None,
+    limit: int | None,
+    offset: int | None,
+) -> dict[str, str]:
+    if symbol is not None and isin is not None:
+        raise ValueError("pass symbol= or isin=, not both")
+    q: dict[str, str] = {}
+    if symbol is not None:
+        q["symbol"] = _http.normalize_symbol(symbol)
+    if isin is not None:
+        i = isin.strip().upper()
+        if not _ISIN_RE.match(i):
+            raise ValueError("isin must be 12 characters, e.g. INE002A01018")
+        q["isin"] = i
+    if nature is not None:
+        n = nature.strip().lower()
+        if n not in ("consolidated", "standalone"):
+            raise ValueError("nature must be consolidated or standalone")
+        q["nature"] = n
+    if as_of is not None:
+        q["as_of"] = _http.validate_date(as_of, "as_of")
+    return _add_page(q, limit, offset)
+
+
+def _results_history_query(
+    symbol: str | None,
+    isin: str | None,
+    period: str | None,
+    from_: str | None,
+    to: str | None,
+    revisions: bool,
+) -> dict[str, str]:
+    if symbol is None and isin is None:
+        raise ValueError("pass symbol= or isin=; results_latest() covers the whole market")
+    q = _range_query(from_, to) or {}
+    if period is not None:
+        p = period.strip().lower()
+        if p not in ("reporting", "ytd", "all"):
+            raise ValueError("period must be reporting, ytd or all")
+        q["period"] = p
+    if revisions:
+        q["revisions"] = "true"
     return q
 
 

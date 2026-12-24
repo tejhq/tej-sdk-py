@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0
+
+- NSE quarterly results: `results()`, `results_envelope()`, `results_latest()` and `results_latest_envelope()` on both clients. The envelope methods return `meta`, so you can page on `truncated` and see `clipped` and `hint`. A Free key gets the latest reported period of one company, Retail the last 4 period ends and the whole market's latest, Quant full history, `as_of` and `revisions=True`. Values are as filed; `flags` marks suspicious ones.
+- `QuarterlyResult` model.
+- `PlanRequiredError` for HTTP 402. `ProRequiredError` is now a deprecated alias of the same class, so existing `except` clauses still work; the class name string is now `PlanRequiredError`. `error_code` stays `pro_required`.
+- Docs: the paid plans are Retail and Quant. Pro is retired.
+
 ## 0.10.0
 
 - NSE disclosures, Retail and Pro: `deals()` (bulk and block deals since 2010), `insider_trades()` (SEBI PIT Reg 7 since December 2015), `sast()` (SAST Reg 29) and `pledges()` (SAST Reg 31 promoter pledges) on both clients.

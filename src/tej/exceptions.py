@@ -42,8 +42,15 @@ class AuthError(TejError):
     ``invalid_key``. Get a free key at https://tejhq.dev/keys."""
 
 
-class ProRequiredError(TejError):
-    """402: endpoint needs a paid key, Retail or Pro."""
+class PlanRequiredError(TejError):
+    """402: the endpoint or option needs a higher plan, Retail or Quant.
+
+    ``error_code`` is ``pro_required`` whichever plan is needed.
+    """
+
+
+# Deprecated alias, use PlanRequiredError.
+ProRequiredError = PlanRequiredError
 
 
 class RateLimitError(TejError):
@@ -65,7 +72,7 @@ def from_status(status: int, message: str, **kwargs: object) -> TejError:
     elif status == 401:
         cls = AuthError
     elif status == 402:
-        cls = ProRequiredError
+        cls = PlanRequiredError
     elif status == 404:
         cls = NotFoundError
     elif status == 429:
