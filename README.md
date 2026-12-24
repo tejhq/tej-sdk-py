@@ -200,7 +200,7 @@ rows = c.shareholding("INFY")                          # full history, oldest fi
 for r in rows[-4:]:
     print(r["period_end"], r["promoter_pct"], r["public_pct"], r["submitted_on"])
 
-c.shareholding(from_="2026-04-01", to="2026-06-30", quarter_end_only=True)   # every stock, one quarter
+c.shareholding(from_="2026-04-01", to="2026-06-30", quarter_end_only=True)   # first 500 stocks, see Truncated results
 c.shareholding_latest(symbol="INFY", as_of="2026-10-01")   # newest filed by that date
 ```
 
@@ -244,6 +244,24 @@ c.results("INFY", revisions=True)      # every filed version, Quant
 
 Values are as filed. `flags` lists what looks suspicious in a row, such as `scale_suspect` or `eps_mismatch`, and nothing is corrected. Any number can be `None`. Amounts are full rupees, EPS and face value rupees per share, ratios fractions. Banks report `interest_earned` instead of `revenue_from_operations`. Use `broadcast_at` as the point-in-time date, not `period_end`. `period="ytd"` or `"all"` adds year-to-date rows.
 
+## Truncated results
+
+`shareholding`, `shareholding_latest`, `results`, `results_latest`, `deals`, `insider_trades`, `sast`, `pledges`, `index_changes` and `index_membership` return at most 500 rows unless you pass `limit` (up to 2000). `screener` returns 50 (up to 500). When more rows match than you got, the SDK issues a `tej.TruncatedWarning`. It does not fetch further pages by itself, because each one is a call from your daily quota. There is no warning when you pass a smaller `limit` or an `offset`.
+
+Every one of these methods has an `_envelope` variant whose `meta["truncated"]` is the server's flag (`meta["total"]` for the screener). The shareholding and results methods take `offset`, so you can page:
+
+```python
+rows, offset = [], 0
+while True:
+    env = c.shareholding_envelope(from_="2026-04-01", to="2026-06-30", limit=2000, offset=offset)
+    rows += env["data"]
+    offset += len(env["data"])
+    if not env["data"] or not env["meta"].get("truncated"):
+        break
+```
+
+The others have no `offset`: raise `limit` or split the date range. To silence the warning, use `warnings.filterwarnings("ignore", category=tej.TruncatedWarning)`.
+
 ## Disclosures (Retail and Quant)
 
 NSE bulk and block deals since 2010, SEBI PIT insider trades and SAST Reg 29 disclosures since December 2015, promoter pledges since 2014. Newest first, `limit` 1 to 2000 (default 500).
@@ -286,6 +304,8 @@ c.download("fo", "data/fo_2026.parquet", year=2026)
 import pandas as pd
 df = pd.read_parquet(c.bulk_link("delivery", year=2026)["url"])   # link works 15 minutes, no key
 ```
+
+`download()` writes to a `.part` file beside the target and renames it only when every byte arrived. A download that is cut short is retried, then raises `NetworkError`; a file already at that path is left as it was. If a retry finds the 15-minute link expired, it asks for a new one, which is one more call.
 
 ## API reference
 
@@ -332,7 +352,7 @@ df = pd.read_parquet(c.bulk_link("delivery", year=2026)["url"])   # link works 1
 | `c.status()` | `GET /v1/status` | keyless | `dict` |
 | `c.health()`, `c.ready()` | `GET /health`, `GET /ready` | keyless | `dict` |
 
-Need the response envelope (with `meta`)? Use `c.ohlcv_envelope(...)`, which returns the raw `{"data": [...], "meta": {...}}` dict.
+Need the response envelope (with `meta`)? Use `c.ohlcv_envelope(...)`, or the `_envelope` variant of any method listed under [Truncated results](#truncated-results), which returns the raw `{"data": [...], "meta": {...}}` dict.
 
 `AsyncClient` exposes the same surface with `await`.
 
@@ -345,7 +365,7 @@ c = Client(
     base_url="https://api.tejhq.dev",   # override for self-hosted or staging
     api_key=None,                        # tej_live_... from https://tejhq.dev/keys; keyless works for ohlcv, snapshot, actions
     timeout=30.0,                        # seconds
-    max_retries=3,                       # exponential backoff on 5xx/429/network
+    max_retries=3,                       # exponential backoff on 5xx/429/network; a 429 waits for Retry-After
     user_agent_suffix="my-app/1.0",      # for attribution
     default_headers={"X-My-Header": "hi"},
 )
@@ -361,7 +381,7 @@ All errors inherit from `tej.TejError`. The specific subclass tells you what hap
 | `AuthError` | HTTP 401, `key_required` when no key was sent to a gated endpoint, `invalid_key` when the key is malformed, unknown, or revoked |
 | `NotFoundError` | HTTP 404 |
 | `PlanRequiredError` | HTTP 402, the key's plan is too low for this endpoint or option; Retail or Quant is needed. `ProRequiredError` is a deprecated alias |
-| `RateLimitError` | HTTP 429 |
+| `RateLimitError` | HTTP 429. `error_code` is `quota_exceeded` when the daily quota is used up, raised at once without a retry. `retry_after` is the server's wait in seconds |
 | `ServerError` | HTTP 5xx |
 | `NetworkError` | DNS, connection, TLS, or timeout failure |
 | `TejError` | Anything else |
@@ -391,7 +411,7 @@ except PlanRequiredError as e:
 - **NSE quarterly results**: as filed, every version kept (free key for the latest period, full history on Quant)
 - **Cron refresh**: weekdays 18:30 IST, 21:30 IST retry
 
-Keyless endpoints are served at the Cloudflare edge from pre-rendered JSON, so most requests return in well under a second and repeat requests are cache hits. OHLCV, snapshot, actions and status are limited to 5 requests per 10 seconds per IP, with or without a key. Without a key, the first three also share 500 calls a day per IP; the SDK retries 429s with backoff. Keyed requests bypass the edge cache and carry `X-RateLimit-Limit-Day` and `X-RateLimit-Remaining-Day` headers: 1,000 a day and 300 a minute on a free key.
+Keyless endpoints are served at the Cloudflare edge from pre-rendered JSON, so most requests return in well under a second and repeat requests are cache hits. OHLCV, snapshot, actions and status are limited to 5 requests per 10 seconds per IP, with or without a key. Without a key, the first three also share 500 calls a day per IP; the SDK waits for `Retry-After` on a 429, at most 60 seconds per request. Limits on keyed requests are shared by all keys of an account. Keyed requests bypass the edge cache and carry `X-RateLimit-Limit-Day` and `X-RateLimit-Remaining-Day` headers: 1,000 a day and 300 a minute on a free key.
 
 ## License
 

@@ -35,6 +35,7 @@ from .exceptions import (
     RateLimitError,
     ServerError,
     TejError,
+    TruncatedWarning,
 )
 from .models import (
     OHLCV,
@@ -106,6 +107,7 @@ __all__ = [
     "SnapshotRow",
     "SymbolInterval",
     "TejError",
+    "TruncatedWarning",
     "UniverseMember",
     "UnusualRow",
 ]

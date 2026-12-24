@@ -54,7 +54,17 @@ ProRequiredError = PlanRequiredError
 
 
 class RateLimitError(TejError):
-    """429: client exceeded rate limit."""
+    """429: a rate limit or the daily quota. Limits are shared by all keys of an account.
+
+    ``error_code`` is ``quota_exceeded`` when the daily quota is used up.
+    ``retry_after`` is the server's wait in seconds, if it sent one.
+    """
+
+    retry_after: float | None = None
+
+
+class TruncatedWarning(UserWarning):
+    """A list method returned fewer rows than match."""
 
 
 class ServerError(TejError):
