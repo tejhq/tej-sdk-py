@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from tej import AsyncClient, Client, ProRequiredError
+from tej import AsyncClient, Client, PlanRequiredError
 
 KEY = "tej_live_" + "a" * 32
 PAYLOAD = b"PAR1" + b"x" * 300_000 + b"PAR1"
@@ -126,10 +126,10 @@ def test_download_expired_link_leaves_nothing(server, files, tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
-def test_bulk_on_free_key_raises_pro_required(server):
+def test_bulk_on_free_key_raises_plan_required(server):
     server.route(
         "/v1/bulk/prices", lambda p, q: (402, {"error": "pro_required", "message": "retail"})
     )
     c = Client(base_url=server.base_url, api_key=KEY, max_retries=0)
-    with pytest.raises(ProRequiredError):
+    with pytest.raises(PlanRequiredError):
         c.download("prices", year=2025)

@@ -1,4 +1,4 @@
-"""Free key and Pro endpoints, sync and async, against the canned server."""
+"""Free key and paid endpoints, sync and async, against the canned server."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import asyncio
 
 import pytest
 
-from tej import AsyncClient, AuthError, Client, ProRequiredError
+from tej import AsyncClient, AuthError, Client, PlanRequiredError
 
 
 @pytest.fixture
@@ -66,12 +66,12 @@ def test_keyless_gated_endpoint_raises_auth_error(server):
     assert ei.value.error_code == "key_required"
 
 
-def test_free_key_on_pro_endpoint_raises_pro_required(server):
+def test_free_key_on_paid_endpoint_raises_plan_required(server):
     server.route(
-        "/v1/metrics/nse/TCS", lambda p, q: (402, {"error": "pro_required", "message": "pro"})
+        "/v1/metrics/nse/TCS", lambda p, q: (402, {"error": "pro_required", "message": "retail"})
     )
     c = Client(base_url=server.base_url, api_key="tej_live_" + "a" * 32, max_retries=0)
-    with pytest.raises(ProRequiredError):
+    with pytest.raises(PlanRequiredError):
         c.metrics("TCS", "nse")
 
 

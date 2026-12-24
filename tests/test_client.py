@@ -8,7 +8,7 @@ from tej import (
     BadRequestError,
     Client,
     NotFoundError,
-    ProRequiredError,
+    PlanRequiredError,
     RateLimitError,
     ServerError,
 )
@@ -76,7 +76,7 @@ def test_health_and_ready(server):
     "status,err_cls",
     [
         (400, BadRequestError),
-        (402, ProRequiredError),
+        (402, PlanRequiredError),
         (404, NotFoundError),
         (429, RateLimitError),
         (500, ServerError),
