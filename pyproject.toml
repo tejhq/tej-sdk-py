@@ -5,12 +5,12 @@ build-backend = "hatchling.build"
 [project]
 name = "tejhq"
 dynamic = ["version"]
-description = "Python SDK for tej-api: open EOD market data for NSE and BSE."
+description = "NSE and BSE historical data in Python: daily prices, split-adjusted prices, delivery %, option chain history and quarterly results."
 readme = "README.md"
 requires-python = ">=3.9"
 license = { text = "MIT" }
 authors = [{ name = "TejHQ", email = "support@tejhq.dev" }]
-keywords = ["nse", "bse", "bhavcopy", "ohlcv", "market-data", "india", "stocks"]
+keywords = ["nse", "bse", "nse-data", "bhavcopy", "historical-data", "adjusted-prices", "delivery-percentage", "option-chain", "indian-stock-market", "ohlcv", "market-data", "stocks"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",

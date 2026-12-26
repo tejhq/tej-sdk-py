@@ -1,12 +1,24 @@
-# tej
+# tejhq: NSE and BSE historical data in Python
 
 [![PyPI](https://img.shields.io/pypi/v/tejhq.svg)](https://pypi.org/project/tejhq/)
 [![Python](https://img.shields.io/pypi/pyversions/tejhq.svg)](https://pypi.org/project/tejhq/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-Python SDK for [tej-api](https://api.tejhq.dev): open, free, end-of-day market data for NSE and BSE. No signup, no keys, no catch.
+End-of-day Indian stock market data from the [TejHQ API](https://tejhq.dev), built from files NSE and BSE publish. Daily data, not live quotes.
 
-**Zero runtime dependencies.** Sync and async clients with identical surface. Returns plain `list[dict]` rows so you can feed them straight to polars, pandas, or your own code without an extra conversion step.
+| Data | From | Access |
+| --- | --- | --- |
+| Daily prices (OHLCV), corporate actions | NSE 2010, BSE July 2024 | no key, 500 calls a day |
+| Prices adjusted for splits, bonuses and dividends | same | free key, 1,000 calls a day |
+| Delivery quantity and delivery % | NSE 2010, BSE July 2024 | free key |
+| Latest quarterly results of NSE companies | latest quarter | free key |
+| Option chain history, futures, IV and Greeks | NSE 2010 | Retail, ₹599 a month |
+| Screener, shareholding, insider trades, index members, bulk parquet | varies | Retail |
+| Full quarterly results history with revisions | June 2018 | Quant, ₹1,499 a month |
+
+Free keys need an email address, no card: [tejhq.dev/keys](https://tejhq.dev/keys?utm_source=pypi&utm_medium=readme&utm_campaign=sdk-py).
+
+**Zero runtime dependencies.** Sync and async clients with the same methods. Every call returns a plain `list[dict]`, ready for pandas or polars.
 
 ## Install
 
@@ -421,6 +433,6 @@ The SDK code is MIT: use it, fork it, ship it. The licence covers this code only
 
 - API docs: [tejhq.dev/docs](https://tejhq.dev/docs)
 - OpenAPI spec: [api.tejhq.dev/openapi.yaml](https://api.tejhq.dev/openapi.yaml)
-- TypeScript SDK, same surface: [github.com/tejhq/tej-sdk-ts](https://github.com/tejhq/tej-sdk-ts) (npm publish pending)
+- TypeScript SDK, same surface: [github.com/tejhq/tej-sdk-ts](https://github.com/tejhq/tej-sdk-ts) (`npm install tejhq`)
 - Bulk parquet history, to the end of the month before last, free: [huggingface.co/datasets/tejhq/indian-markets](https://huggingface.co/datasets/tejhq/indian-markets)
 - Issues: [github.com/tejhq/tej-sdk-py/issues](https://github.com/tejhq/tej-sdk-py/issues)

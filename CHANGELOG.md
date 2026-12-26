@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.2
+
+- Documentation only: new package description, keywords and README introduction. No code changes.
+
 ## 0.11.1
 
 - Fixed: `download()` saved a file that was cut short as if it were complete. It now checks the byte count, retries, raises `NetworkError` if the file is still incomplete, and leaves a file already at that path untouched. A retry gets a new link when the old one has expired.
