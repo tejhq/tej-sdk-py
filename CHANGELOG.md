@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.3
+
+- Documentation only: bulk parquet downloads are part of the Quant plan. Accounts on Retail before 27 December 2026 keep them. No code changes.
+
 ## 0.11.2
 
 - Documentation only: new package description, keywords and README introduction. No code changes.

@@ -13,8 +13,9 @@ End-of-day Indian stock market data from the [TejHQ API](https://tejhq.dev), bui
 | Delivery quantity and delivery % | NSE 2010, BSE July 2024 | free key |
 | Latest quarterly results of NSE companies | latest quarter | free key |
 | Option chain history, futures, IV and Greeks | NSE 2010 | Retail, ₹599 a month |
-| Screener, shareholding, insider trades, index members, bulk parquet | varies | Retail |
+| Screener, shareholding, insider trades, index members | varies | Retail |
 | Full quarterly results history with revisions | June 2018 | Quant, ₹1,499 a month |
+| Bulk parquet files of every dataset, to the latest session | varies | Quant |
 
 Free keys need an email address, no card: [tejhq.dev/keys](https://tejhq.dev/keys?utm_source=pypi&utm_medium=readme&utm_campaign=sdk-py).
 
@@ -302,12 +303,12 @@ c.index_changes("NIFTY 50", from_="2024-01-01") # inclusions ("in") and exclusio
 c.index_membership("RELIANCE")                  # every index it was in, and when
 ```
 
-## Bulk parquet downloads (Retail and Quant)
+## Bulk parquet downloads (Quant)
 
-Whole parquet files up to the latest session: prices, adjusted prices, delivery, metrics, corporate actions, symbol history, universe, F&O, Greeks, F&O stats, deals, insider trades, SAST, pledges, index membership and unusual activity. Quarterly results (`results`) need Quant. Each link request is one call.
+Whole parquet files up to the latest session: prices, adjusted prices, delivery, metrics, corporate actions, symbol history, universe, F&O, Greeks, F&O stats, deals, insider trades, SAST, pledges, index membership, unusual activity and quarterly results. Each link request is one call.
 
 ```python
-c = Client(api_key="tej_live_...")   # Retail or Quant
+c = Client(api_key="tej_live_...")   # Quant
 c.bulk_datasets()                     # names, exchanges, first years
 c.download("prices_adjusted", year=2025)            # saves ./prices_adjusted_nse_2025.parquet
 c.download("prices_history", "data/")               # every year in one file, sorted by symbol
@@ -358,9 +359,9 @@ df = pd.read_parquet(c.bulk_link("delivery", year=2026)["url"])   # link works 1
 | `c.index_changes(name, from_=None, to=None, limit=None)` | `GET /v1/index/{name}/changes` | retail | `list[IndexChange]` |
 | `c.index_membership(symbol=None, isin=None, limit=None)` | `GET /v1/index/membership` | retail | `list[IndexSpan]` |
 | `c.screener_envelope(...)` | same, with `meta["total"]` and `meta["date"]` | retail | `Envelope` |
-| `c.bulk_datasets()` | `GET /v1/bulk` | retail | `list[BulkDataset]` |
-| `c.bulk_link(name, exchange=None, year=None)` | `GET /v1/bulk/{name}` | retail | `BulkLink` |
-| `c.download(name, dest=None, exchange=None, year=None)` | same, then fetches the file | retail | `pathlib.Path` |
+| `c.bulk_datasets()` | `GET /v1/bulk` | quant | `list[BulkDataset]` |
+| `c.bulk_link(name, exchange=None, year=None)` | `GET /v1/bulk/{name}` | quant | `BulkLink` |
+| `c.download(name, dest=None, exchange=None, year=None)` | same, then fetches the file | quant | `pathlib.Path` |
 | `c.status()` | `GET /v1/status` | keyless | `dict` |
 | `c.health()`, `c.ready()` | `GET /health`, `GET /ready` | keyless | `dict` |
 
