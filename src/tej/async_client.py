@@ -928,10 +928,10 @@ class AsyncClient:
         body = await self._get("/v1/index/membership", q)
         return cast(Envelope, body) if isinstance(body, dict) else Envelope(data=[])
 
-    # ---- bulk parquet downloads (Retail and Quant) --------------------
+    # ---- bulk parquet downloads (Quant) -------------------------------
 
     async def bulk_datasets(self) -> list[BulkDataset]:
-        """Datasets you can download whole, with exchanges and first years. Retail or Quant."""
+        """Datasets you can download whole, with exchanges and first years. Quant."""
         return _http.envelope_data(await self._get("/v1/bulk"))  # type: ignore[return-value]
 
     async def bulk_link(

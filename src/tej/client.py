@@ -932,10 +932,10 @@ class Client:
 
     # ---- envelope variants (with meta) ---------------------------------
 
-    # ---- bulk parquet downloads (Retail and Quant) --------------------
+    # ---- bulk parquet downloads (Quant) -------------------------------
 
     def bulk_datasets(self) -> list[BulkDataset]:
-        """Datasets you can download whole, with exchanges and first years. Retail or Quant."""
+        """Datasets you can download whole, with exchanges and first years. Quant."""
         return _http.envelope_data(self._get("/v1/bulk"))  # type: ignore[return-value]
 
     def bulk_link(
@@ -956,7 +956,7 @@ class Client:
         exchange: str | None = None,
         year: int | None = None,
     ) -> Path:
-        """Download one whole parquet file and return its path. Retail or Quant.
+        """Download one whole parquet file and return its path. Quant.
 
         ``dest`` is a file path or a directory (existing, or ending in ``/``).
         The default name is ``<dataset>_<file>``, e.g. ``prices_adjusted_nse_2025.parquet``,
